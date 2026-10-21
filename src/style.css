@@ -117,10 +117,12 @@ body {
   display: grid;
   grid-template-columns: auto 1fr auto;
   grid-template-rows: auto 1fr auto;
+  /* biome-ignore-start lint/correctness/noInvalidGridAreas: Biome 2.6.2 miscounts hyphenated area names; each row has three cells. */
   grid-template-areas:
     "top-left    top-center    top-right"
     "mid-left    .             mid-right"
     "bottom-left bottom-center bottom-right";
+  /* biome-ignore-end lint/correctness/noInvalidGridAreas: End grid area workaround. */
   gap: var(--overlay-gap);
   padding: var(--overlay-gap);
   pointer-events: none;
@@ -244,11 +246,13 @@ select.kern-form-input__select {
   .overlay-layer {
     grid-template-columns: 1fr;
     grid-template-rows: auto auto 1fr auto;
+    /* biome-ignore-start lint/correctness/noInvalidGridAreas: Biome 2.6.2 miscounts hyphenated area names; each row has one cell. */
     grid-template-areas:
       "top-right"
       "top-left"
       "top-center"
       "bottom-left";
+    /* biome-ignore-end lint/correctness/noInvalidGridAreas: End grid area workaround. */
     gap: var(--kern-metric-space-small, 8px);
     padding: var(--kern-metric-space-small, 8px);
   }

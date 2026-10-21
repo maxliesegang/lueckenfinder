@@ -41,7 +41,8 @@ npm run fetch:presets   # caches preset official data into public/presets-data/
 npm run dev
 ```
 
-The project targets Node.js 24 or newer. Run `npm run check` for the same
+The project supports Node.js 24 or newer; `.nvmrc` and CI use Node.js 26.
+Run `npm run check` for the same
 typecheck, test, and production-build verification used on pull requests.
 
 Code quality is handled by Biome:
