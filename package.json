@@ -20,7 +20,8 @@
     "quality": "biome check --error-on-warnings src scripts tests .vscode index.html package.json tsconfig.json vite.config.ts biome.json",
     "quality:fix": "biome check --write src scripts tests .vscode index.html package.json tsconfig.json vite.config.ts biome.json",
     "test": "tsx --test tests/*.test.ts",
-    "verify": "npm run typecheck && npm run quality && npm test",
+    "audit:topics": "tsx scripts/audit-topics.ts",
+    "verify": "npm run typecheck && npm run quality && npm run audit:topics && npm test",
     "check": "npm run verify && npm run build",
     "fetch:presets": "tsx scripts/fetch-presets.ts",
     "fetch:presets:best-effort": "tsx scripts/fetch-presets.ts --best-effort"

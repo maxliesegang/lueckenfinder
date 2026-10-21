@@ -22,7 +22,7 @@ env:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
@@ -38,6 +38,20 @@ jobs:
         run: |
           set -euo pipefail
           npm run fetch:presets:best-effort 2>&1 | tee fetch.log
+
+      # Replays the app's comparison for every shipped dataset against
+      # Overpass and reports the four result buckets per topic. This is the
+      # OSM-side counterpart to the fetch above: where portal drift shows up
+      # as a diff in public/presets-data, tagging drift shows up as bucket
+      # counts moving. The probe never fails the run — a dead Overpass must
+      # not block refreshing the cache — but the table lands in the step
+      # summary and in the pull request body for review.
+      - name: Probe shipped topics
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run audit:topics -- --probe | tee topic-probe.md
+          cat topic-probe.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Detect changes
         id: changes
@@ -71,6 +85,16 @@ jobs:
             echo
             echo "Review the diff for schema changes, dropped features, or a"
             echo "dataset that suddenly lost most of its rows before merging."
+            if [ -f topic-probe.md ]; then
+              echo
+              echo "## OpenStreetMap topic probe"
+              echo
+              echo "Result buckets from replaying the app's comparison for every"
+              echo "shipped dataset against Overpass. Rows that moved sharply"
+              echo "are worth a look before merging."
+              echo
+              cat topic-probe.md
+            fi
           } > pr-body.md
 
           git config user.name "github-actions[bot]"

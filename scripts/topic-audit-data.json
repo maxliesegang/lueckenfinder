@@ -1,0 +1,24 @@
+{
+  "deprecated": [
+    {
+      "key": "leisure",
+      "value": "table_tennis_table",
+      "note": "Deprecated in favour of leisure=pitch + sport=table_tennis, which the relaxed pass then suggests.",
+      "wiki": "https://wiki.openstreetmap.org/wiki/Item:Q6639",
+      "checkedOn": "2026-09-10"
+    },
+    {
+      "key": "disabled_spaces",
+      "note": "Outdated in favour of capacity:disabled on parking facilities.",
+      "wiki": "https://wiki.openstreetmap.org/wiki/Key:disabled_spaces",
+      "checkedOn": "2026-09-10"
+    }
+  ],
+  "synonyms": [
+    {
+      "key": "access",
+      "values": ["private", "no", "permit"],
+      "note": "What is publicly usable is rarely tagged with just one of these values."
+    }
+  ]
+}

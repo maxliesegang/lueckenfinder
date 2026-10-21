@@ -132,6 +132,16 @@ rules as dataset ids. Datasets in **imported** packs may reference shipped
 topics but cannot define their own — criteria arriving from an untrusted URL
 would widen what a remote pack can put into an Overpass query.
 
+Every topic is audited by `npm run verify` (`scripts/audit-topics.ts`): it
+checks a strict selector for deprecated tags, that a `broadSelector` actually
+broadens the strict one, that `tagMapping.fixed` does not restate a tag only
+some `anyOf` branches require, and that exclusions cover their known synonyms.
+The facts the checks compare against — a wiki link and a checked date per
+entry — live in `scripts/topic-audit-data.json`, so keeping the catalog current
+is part of the same review. Monthly, the refresh workflow replays each shipped
+dataset's comparison against Overpass and reports the buckets in its pull
+request, which is how tagging drift shows up between manual reviews.
+
 Check that `geojsonUrl` returns the **whole** dataset. Portals commonly cap a
 response at 1000 or 2000 records; `npm run fetch:presets` fails the dataset when
 it detects a cap, and tells you which paging parameters to add.

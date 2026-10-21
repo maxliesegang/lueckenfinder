@@ -269,6 +269,10 @@ presets/
   <city>.json            one shipped city pack per file
 scripts/
   fetch-presets.ts       validated build-time preset cache
+  topic-audit.ts         pure rules for the topic audit
+  audit-topics.ts        topic audit CLI; --probe replays shipped datasets
+                         against Overpass
+  topic-audit-data.json  deprecated tags and exclusion synonyms it checks
 tests/
   *.test.ts              Node test runner regression suite
 ```

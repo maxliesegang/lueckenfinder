@@ -35,6 +35,13 @@ export interface OverpassOptions {
   signal?: AbortSignal;
   /** Per-endpoint timeout. The Overpass QL server timeout remains 90 seconds. */
   timeoutMs?: number;
+  /**
+   * Identifies the calling tool to the server. Browsers send their own agent
+   * and forbid overriding it in fetch, so this matters only to server-side
+   * callers such as the topic probe: Overpass's usage policy asks clients to
+   * identify themselves, and endpoints reject generic Node agents.
+   */
+  userAgent?: string;
 }
 
 /**
@@ -115,8 +122,7 @@ async function queryBbox(
   try {
     return await fetchOverpassWithFallback(
       buildOverpassQuery(queryBody, bbox),
-      options.signal,
-      options.timeoutMs ?? DEFAULT_ATTEMPT_TIMEOUT_MS,
+      options,
     );
   } catch (error) {
     if (
@@ -137,10 +143,13 @@ async function queryBbox(
 
 async function fetchOverpassWithFallback(
   ql: string,
-  signal: AbortSignal | undefined,
-  timeoutMs: number,
+  options: OverpassOptions,
 ): Promise<DatasetPoint[]> {
   const body = `data=${encodeURIComponent(ql)}`;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-www-form-urlencoded",
+  };
+  if (options.userAgent !== undefined) headers["User-Agent"] = options.userAgent;
   let lastError: Error | undefined;
   let sawFailure = false;
   let capacityFailuresOnly = true;
@@ -149,12 +158,15 @@ async function fetchOverpassWithFallback(
     let rateLimitRetries = 0;
     let transientRetries = 0;
     while (true) {
-      throwIfAborted(signal);
-      const request = createRequestSignal(signal, timeoutMs);
+      throwIfAborted(options.signal);
+      const request = createRequestSignal(
+        options.signal,
+        options.timeoutMs ?? DEFAULT_ATTEMPT_TIMEOUT_MS,
+      );
       try {
         const response = await fetch(endpoint, {
           method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          headers,
           body,
           signal: request.signal,
         });
@@ -170,7 +182,11 @@ async function fetchOverpassWithFallback(
           rateLimitRetries < MAX_RATE_LIMIT_RETRIES
         ) {
           rateLimitRetries += 1;
-          await waitForRetry(responseError.retryAfterMs, RATE_LIMIT_DELAY_MS, signal);
+          await waitForRetry(
+            responseError.retryAfterMs,
+            RATE_LIMIT_DELAY_MS,
+            options.signal,
+          );
           continue;
         }
         if (
@@ -181,7 +197,7 @@ async function fetchOverpassWithFallback(
           await waitForRetry(
             responseError.retryAfterMs,
             TRANSIENT_RETRY_DELAY_MS,
-            signal,
+            options.signal,
           );
           continue;
         }
@@ -190,7 +206,7 @@ async function fetchOverpassWithFallback(
         if (responseError.kind !== "capacity") capacityFailuresOnly = false;
         break;
       } catch (error) {
-        throwIfAborted(signal);
+        throwIfAborted(options.signal);
         if (request.didTimeout()) {
           lastError = new DOMException(OVERPASS_TIMEOUT, "TimeoutError");
           sawFailure = true;
