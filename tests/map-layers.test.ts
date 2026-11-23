@@ -21,6 +21,11 @@ test("bucket visibility includes each descriptor's companion layers", () => {
     "lyr-needs-tagging-osm",
     "lyr-needs-tagging-lines",
   ]);
+  assert.deepEqual(layerIdsForVisibilityTarget("valueConflicts"), [
+    "lyr-valueConflicts",
+    "lyr-value-conflicts-osm",
+    "lyr-value-conflicts-lines",
+  ]);
   assert.deepEqual(layerIdsForVisibilityTarget("custom"), ["lyr-custom"]);
 
   for (const [bucketId, descriptor] of Object.entries(RESULT_BUCKET_LAYER_REGISTRY)) {

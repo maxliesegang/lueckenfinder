@@ -1,8 +1,8 @@
 import type { ReactElement, ReactNode } from "react";
 import { idEditLink, josmAddNodeLink, josmZoomLink, osmObjectLink } from "./editors";
 import { type TranslationKey, t } from "./i18n";
-import { expectedTags } from "./tag-matching";
-import type { Dataset, DatasetPoint, PointMatch } from "./types";
+import { expectedTags, isMissingTag } from "./tag-matching";
+import type { Dataset, DatasetPoint, PointMatch, TagGap } from "./types";
 
 export type PopupSide = "official" | "osm";
 
@@ -349,38 +349,63 @@ function MappedTagsTable({
   );
 }
 
-function AttributeGapTable({
-  gaps,
-  valueLabel,
-  highlightExpected = false,
-}: {
-  gaps: PointMatch["attributeGaps"];
-  valueLabel: string;
-  /** Bold the expected value: it is the fix the popup asks the mapper to make. */
-  highlightExpected?: boolean;
-}) {
-  if (gaps.length === 0) return null;
+/**
+ * A pair's gaps, split by what the mapper should do with them: a missing tag is
+ * a suggestion to add (bold, the fix), a differing value is a disagreement to
+ * verify, shown beside OSM's value and never highlighted as the answer.
+ */
+function GapTables({ gaps }: { gaps: readonly TagGap[] }) {
+  const missing = gaps.filter(isMissingTag);
+  const differing = gaps.filter((gap) => !isMissingTag(gap));
   return (
-    <table className="pp">
-      <thead>
-        <tr>
-          <th>{t("popup.key")}</th>
-          <th>OSM</th>
-          <th>{valueLabel}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {gaps.map((gap) => (
-          <tr key={gap.key}>
-            <td>{gap.key}</td>
-            <td>{gap.osmValue ?? "—"}</td>
-            <td>
-              {highlightExpected ? <strong>{gap.expected}</strong> : gap.expected}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <>
+      {missing.length > 0 && (
+        <>
+          <p className="hint">{t("popup.missingTagsHint")}</p>
+          <table className="pp">
+            <thead>
+              <tr>
+                <th>{t("popup.key")}</th>
+                <th>{t("popup.expected")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {missing.map((gap) => (
+                <tr key={gap.key}>
+                  <td>{gap.key}</td>
+                  <td>
+                    <strong>{gap.expected}</strong>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      {differing.length > 0 && (
+        <>
+          <p className="hint">{t("popup.valueConflictsHint")}</p>
+          <table className="pp">
+            <thead>
+              <tr>
+                <th>{t("popup.key")}</th>
+                <th>OSM</th>
+                <th>{t("popup.official")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {differing.map((gap) => (
+                <tr key={gap.key}>
+                  <td>{gap.key}</td>
+                  <td>{gap.osmValue}</td>
+                  <td>{gap.expected}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </>
   );
 }
 
@@ -410,39 +435,32 @@ export function matchedPopup(
         {t("popup.matchedTitle")} <span className="dist-badge">{pair.distanceM} m</span>
       </strong>
       <PopupTitle title={pointTitle(pair.official) ?? pointTitle(pair.osm)} />
-      {pair.attributeGaps.length > 0 ? (
-        <>
-          <p className="hint">{t("popup.attributeGaps")}</p>
-          <AttributeGapTable
-            gaps={pair.attributeGaps}
-            valueLabel={t("popup.official")}
-          />
-        </>
-      ) : (
-        <p className="hint all-good">{t("popup.tagsComplete")}</p>
-      )}
+      <p className="hint all-good">{t("popup.tagsComplete")}</p>
       <OsmEditActions osm={pair.osm} />
       <MatchDetailSections pair={pair} selectedSide={selectedSide} />
     </div>
   );
 }
 
-export function needsTaggingPopup(
+/**
+ * Popup for a pair with gaps — the `needsTagging` and `valueConflicts` buckets.
+ * The title follows the same rule as the bucket: any missing tag makes it a
+ * tagging suggestion, otherwise it is a disagreement to verify.
+ */
+export function gapPopup(
   pair: PointMatch,
   selectedSide: PopupSide = "official",
 ): ReactElement {
+  const needsTags = pair.attributeGaps.some(isMissingTag);
   return (
-    <div className="popup popup--tagging">
-      <strong>{t("popup.tagDifferencesTitle")}</strong>
+    <div className={needsTags ? "popup popup--tagging" : "popup popup--conflict"}>
+      <strong>
+        {t(needsTags ? "popup.missingTagsTitle" : "popup.valueConflictsTitle")}
+      </strong>
       <span className="dist-badge">{pair.distanceM} m</span>
       <PopupTitle title={pointTitle(pair.official) ?? pointTitle(pair.osm)} />
       {pair.osm.osmRef && <div className="osm-ref">{pair.osm.osmRef}</div>}
-      <p className="hint">{t("popup.tagDifferencesHint")}</p>
-      <AttributeGapTable
-        gaps={pair.attributeGaps}
-        valueLabel={t("popup.expected")}
-        highlightExpected
-      />
+      <GapTables gaps={pair.attributeGaps} />
       <MatchDetailSections pair={pair} selectedSide={selectedSide} />
       <OsmEditActions osm={pair.osm} />
     </div>

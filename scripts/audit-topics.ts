@@ -143,10 +143,12 @@ async function probeShippedDatasets(cityIds: readonly string[]): Promise<void> {
           const detail = truncation ? ` (${formatTruncation(truncation)})` : "";
           notes.push(`- \`${dataset.id}\`: ${warning}${detail}`);
         }
-        const { matched, needsTagging, missingInOsm, onlyInOsm } = outcome.result;
+        const { matched, needsTagging, valueConflicts, missingInOsm, onlyInOsm } =
+          outcome.result;
         console.log(
           `  OK ${dataset.id}: official ${outcome.officialCount}, matched ` +
-            `${matched.length}, needs tags ${needsTagging.length}, missing ` +
+            `${matched.length}, needs tags ${needsTagging.length}, values differ ` +
+            `${valueConflicts.length}, missing ` +
             `${missingInOsm.length}, only in OSM ${onlyInOsm.length}`,
         );
         rows.push(
@@ -156,6 +158,7 @@ async function probeShippedDatasets(cityIds: readonly string[]): Promise<void> {
             outcome.officialCount,
             matched.length,
             needsTagging.length,
+            valueConflicts.length,
             missingInOsm.length,
             onlyInOsm.length,
           ].join(" | "),
@@ -165,7 +168,9 @@ async function probeShippedDatasets(cityIds: readonly string[]): Promise<void> {
         const message = errorMessage(error);
         console.warn(`  FAILED ${dataset.id}: ${message}`);
         notes.push(`- \`${dataset.id}\`: probe failed — ${message}`);
-        rows.push(`\`${dataset.id}\` | ${dataset.topic ?? "—"} | — | — | — | — | —`);
+        rows.push(
+          `\`${dataset.id}\` | ${dataset.topic ?? "—"} | — | — | — | — | — | —`,
+        );
       }
     }
 
@@ -173,8 +178,8 @@ async function probeShippedDatasets(cityIds: readonly string[]): Promise<void> {
       [
         `### ${pack.city.name}`,
         "",
-        "| dataset | topic | official | matched | needs tags | missing | only in OSM |",
-        "|---|---|---:|---:|---:|---:|---:|",
+        "| dataset | topic | official | matched | needs tags | values differ | missing | only in OSM |",
+        "|---|---|---:|---:|---:|---:|---:|---:|",
         ...rows,
         ...(notes.length > 0 ? ["", "**Notes**", "", ...notes] : []),
       ].join("\n"),

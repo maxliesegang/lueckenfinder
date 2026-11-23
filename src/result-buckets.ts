@@ -4,6 +4,7 @@ import type { ConflationResult, DatasetDefinition } from "./types";
 export const RESULT_BUCKET_IDS = [
   "missingInOsm",
   "needsTagging",
+  "valueConflicts",
   "matched",
   "onlyInOsm",
 ] as const satisfies readonly (keyof ConflationResult)[];
@@ -30,6 +31,12 @@ export const RESULT_BUCKETS = {
     color: "#f59e0b",
     nameKey: "bucket.needsTagging.name",
     actionKey: "bucket.needsTagging.action",
+  },
+  valueConflicts: {
+    id: "valueConflicts",
+    color: "#8e44ad",
+    nameKey: "bucket.valueConflicts.name",
+    actionKey: "bucket.valueConflicts.action",
   },
   matched: {
     id: "matched",

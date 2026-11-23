@@ -38,12 +38,16 @@ test("clearing a result empties point and companion line sources", () => {
   assert.equal(featureCount(map.sourceData("src-missingInOsm")), 1);
   assert.equal(featureCount(map.sourceData("src-match-lines")), 1);
   assert.equal(featureCount(map.sourceData("src-needs-tagging-lines")), 1);
+  assert.equal(featureCount(map.sourceData("src-valueConflicts")), 1);
+  assert.equal(featureCount(map.sourceData("src-value-conflicts-osm")), 1);
+  assert.equal(featureCount(map.sourceData("src-value-conflicts-lines")), 1);
 
   clearResult(map.asMap());
 
   assert.equal(featureCount(map.sourceData("src-missingInOsm")), 0);
   assert.equal(featureCount(map.sourceData("src-match-lines")), 0);
   assert.equal(featureCount(map.sourceData("src-needs-tagging-lines")), 0);
+  assert.equal(featureCount(map.sourceData("src-value-conflicts-lines")), 0);
 });
 
 function point(lon: number, lat: number): DatasetPoint {
@@ -56,6 +60,7 @@ function result(missing: DatasetPoint): ConflationResult {
     missingInOsm: [missing],
     onlyInOsm: [],
     needsTagging: [],
+    valueConflicts: [],
   };
 }
 
@@ -67,6 +72,11 @@ function populatedResult(): ConflationResult {
     needsTagging: [
       match(point(8.3, 49.3), point(8.301, 49.301), [
         { key: "amenity", expected: "bench" },
+      ]),
+    ],
+    valueConflicts: [
+      match(point(8.4, 49.4), point(8.401, 49.401), [
+        { key: "capacity", expected: "20", osmValue: "10" },
       ]),
     ],
   };

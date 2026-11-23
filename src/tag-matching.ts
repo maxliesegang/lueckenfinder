@@ -46,6 +46,17 @@ export function findTagGaps(
   return gaps;
 }
 
+/**
+ * Whether a gap is a tag OSM lacks, as opposed to a value OSM states
+ * differently. Only a missing tag is a suggestion; a differing value is a
+ * disagreement to verify, because the official record may be the stale side —
+ * and because "fixing" a primary key such as `amenity=fountain` would turn one
+ * correctly tagged feature into another.
+ */
+export function isMissingTag(gap: TagGap): boolean {
+  return gap.osmValue === undefined;
+}
+
 function resolveTagMapping(
   properties: DatasetPoint["props"],
   tagMapping: TagMapping | undefined,

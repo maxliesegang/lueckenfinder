@@ -107,11 +107,20 @@ A **topic** is a named bundle of OSM criteria in
 `broadSelector`, and any `tagMapping` that holds regardless of city.
 
 ```jsonc
-"drinking-water": {
-  "osmSelector": { "tags": { "amenity": "drinking_water" } },
-  "broadSelector": { "tags": { "drinking_water": "yes" } }
+"recycling-batteries": {
+  "osmSelector": {
+    "tags": { "amenity": "recycling", "recycling:batteries": "yes" }
+  },
+  "broadSelector": { "tags": { "amenity": "recycling" } }
 }
 ```
+
+Where OSM accepts more than one tagging for the same thing, make each one an
+`anyOf` branch of the strict selector. A drinking fountain is either
+`amenity=drinking_water` or `amenity=fountain` + `drinking_water=yes`; using
+the second form only as a `broadSelector` would expect
+`amenity=drinking_water` of it and report a correctly tagged fountain as
+disagreeing with the official record.
 
 Naming a topic leaves each dataset holding only what is genuinely local — the
 URL, the label, the attribution, and any `tagMapping.fromProps` naming columns

@@ -264,7 +264,8 @@ test("selector datasets query Overpass once and classify the result locally", as
   assert.equal(queries.length, 1);
   assert.deepEqual(stages, ["official", "osm", "conflate"]);
   assert.equal(outcome.result.matched.length, 1);
-  assert.equal(outcome.result.needsTagging.length, 1);
+  // The relaxed object carries amenity, just a different value.
+  assert.equal(outcome.result.valueConflicts.length, 1);
   assert.equal(outcome.result.missingInOsm.length, 0);
   assert.equal(outcome.result.onlyInOsm.length, 0);
 });

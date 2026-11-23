@@ -28,11 +28,35 @@ test("the shipped catalog loads and every topic states some criteria", () => {
 });
 
 test("a topic supplies the criteria a dataset does not state", () => {
-  const definition = parseDatasetDefinition({ ...base, topic: "drinking-water" });
+  const definition = parseDatasetDefinition({ ...base, topic: "recycling-batteries" });
   assert.ok(definition);
-  assert.equal(definition.topic, "drinking-water");
-  assert.deepEqual(definition.osmSelector, { tags: { amenity: "drinking_water" } });
-  assert.deepEqual(definition.broadSelector, { tags: { drinking_water: "yes" } });
+  assert.equal(definition.topic, "recycling-batteries");
+  assert.deepEqual(definition.osmSelector, {
+    tags: { amenity: "recycling", "recycling:batteries": "yes" },
+  });
+  assert.deepEqual(definition.broadSelector, { tags: { amenity: "recycling" } });
+});
+
+/**
+ * A drinking fountain is mapped two accepted ways. When the fountain form was
+ * only the relaxed half, the app expected `amenity=drinking_water` of it and
+ * asked mappers to retag correct `amenity=fountain` objects.
+ */
+test("drinking water accepts both taggings of a drinking fountain", () => {
+  const definition = parseDatasetDefinition({ ...base, topic: "drinking-water" });
+  const selector = definition?.osmSelector;
+  assert.ok(selector);
+  const strict = (props: Record<string, string>) =>
+    matchesSelector(selector, osm(props));
+
+  assert.ok(strict({ amenity: "drinking_water" }));
+  assert.ok(strict({ amenity: "fountain", drinking_water: "yes" }));
+  // A decorative fountain, or toilets that happen to offer water, are not it.
+  assert.equal(strict({ amenity: "fountain" }), false);
+  assert.equal(strict({ amenity: "fountain", drinking_water: "no" }), false);
+  assert.equal(strict({ amenity: "toilets", drinking_water: "yes" }), false);
+  // The branches disagree on amenity, so no form is imposed on the other.
+  assert.deepEqual(selectorFixedTags(selector), {});
 });
 
 test("an unknown topic fails the parse rather than resolving to nothing", () => {
@@ -90,15 +114,15 @@ test("multi-storey car parks are structures, not any nearby parking", () => {
 test("the dataset's own strict criteria replace the topic's whole slot", () => {
   const definition = parseDatasetDefinition({
     ...base,
-    topic: "drinking-water",
-    overpassQuery: 'nwr["amenity"="fountain"]({{bbox}});',
+    topic: "recycling-batteries",
+    overpassQuery: 'nwr["amenity"="recycling"]({{bbox}});',
   });
   assert.ok(definition);
   // Taking the topic's selector too would state the strict criteria twice.
   assert.equal(definition.osmSelector, undefined);
-  assert.equal(definition.overpassQuery, 'nwr["amenity"="fountain"]({{bbox}});');
+  assert.equal(definition.overpassQuery, 'nwr["amenity"="recycling"]({{bbox}});');
   // The relaxed slot is untouched, so it still comes from the topic.
-  assert.deepEqual(definition.broadSelector, { tags: { drinking_water: "yes" } });
+  assert.deepEqual(definition.broadSelector, { tags: { amenity: "recycling" } });
 });
 
 test("tag mappings merge key by key, with the dataset winning", () => {

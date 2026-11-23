@@ -16,6 +16,7 @@ test("result bucket visibility includes every bucket with the requested state", 
   assert.deepEqual(createResultBucketVisibility(false), {
     missingInOsm: false,
     needsTagging: false,
+    valueConflicts: false,
     matched: false,
     onlyInOsm: false,
   });
@@ -33,6 +34,7 @@ test("a partial source starts with its OSM-only markers hidden", () => {
   assert.deepEqual(initialResultBucketVisibility({ exhaustive: false }), {
     missingInOsm: true,
     needsTagging: true,
+    valueConflicts: true,
     matched: true,
     onlyInOsm: false,
   });

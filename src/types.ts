@@ -93,7 +93,7 @@ export interface DatasetDefinition {
    * Optional relaxed criteria used to find OSM objects that exist
    * geographically but are missing required tags. Results are matched against
    * official points that failed the strict criteria; hits go into the
-   * `needsTagging` bucket rather than `missingInOsm`.
+   * `needsTagging` or `valueConflicts` bucket rather than `missingInOsm`.
    *
    * Declarative form, preferred. Paired with `osmSelector` it costs no extra
    * Overpass request.
@@ -173,6 +173,11 @@ export interface PointMatch {
   attributeGaps: TagGap[];
 }
 
+/**
+ * One expected tag the OSM object does not satisfy. Without `osmValue` the tag
+ * is missing, which a mapper can add after checking; with one, the two sources
+ * disagree, and neither is known to be the current one (see `isMissingTag`).
+ */
 export interface TagGap {
   key: string;
   expected: string;
@@ -187,8 +192,15 @@ export interface ConflationResult {
   /** OSM objects with no official match — review (may be stale, or just not in this dataset). */
   onlyInOsm: DatasetPoint[];
   /**
-   * Official records where a nearby OSM object exists but mapped tags are
-   * missing or differ. The object may come from either query.
+   * Official records where a nearby OSM object exists but lacks at least one
+   * expected tag. The object may come from either query. Its gaps may also
+   * include differing values, shown beside the missing ones.
    */
   needsTagging: PointMatch[];
+  /**
+   * Official records where a nearby OSM object carries every expected key but
+   * disagrees on at least one value. Not a fix to apply: either side may be
+   * outdated, so these are for verifying on site — and for the publisher.
+   */
+  valueConflicts: PointMatch[];
 }

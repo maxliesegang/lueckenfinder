@@ -1,5 +1,5 @@
 import { assignPoints } from "./matching";
-import { findTagGaps } from "./tag-matching";
+import { findTagGaps, isMissingTag } from "./tag-matching";
 import type { ConflationResult, Dataset, DatasetPoint, PointMatch } from "./types";
 
 interface OsmPointGroup {
@@ -8,11 +8,12 @@ interface OsmPointGroup {
 }
 
 /**
- * Compare official points against OSM points and split into four buckets:
- *   - matched:      official has an OSM object within radius
- *   - missingInOsm: official with no OSM match  -> add to OSM
- *   - onlyInOsm:    OSM with no official match  -> review (maybe stale)
- *   - needsTagging: nearby OSM object has mapped attribute gaps
+ * Compare official points against OSM points and split into five buckets:
+ *   - matched:        official has a fully tagged OSM object within radius
+ *   - missingInOsm:   official with no OSM match       -> add to OSM
+ *   - onlyInOsm:      OSM with no official match       -> review (maybe stale)
+ *   - needsTagging:   nearby OSM object lacks a tag    -> add tags
+ *   - valueConflicts: nearby OSM object differs only in values -> verify
  *
  * Both strict and broad matching maximize the number of one-to-one matches,
  * then minimize their total distance.
@@ -38,8 +39,11 @@ export function conflate(
 
   const officialMatched = new Array<boolean>(official.length).fill(false);
   const osmClaimed = new Array<boolean>(osm.length).fill(false);
-  const matched: PointMatch[] = [];
-  const needsTagging: PointMatch[] = [];
+  const buckets: Record<PairBucket, PointMatch[]> = {
+    matched: [],
+    needsTagging: [],
+    valueConflicts: [],
+  };
 
   for (const assignment of strictAssignments) {
     officialMatched[assignment.leftIndex] = true;
@@ -55,7 +59,7 @@ export function conflate(
       assignment.distanceM,
       dataset,
     );
-    (pair.attributeGaps.length > 0 ? needsTagging : matched).push(pair);
+    buckets[pairBucket(pair)].push(pair);
   }
 
   const missingInOsmFlags = official.map((_, oi) => !officialMatched[oi]);
@@ -90,12 +94,24 @@ export function conflate(
       );
 
       missingInOsmFlags[officialIndex] = false;
-      needsTagging.push(pair);
+      buckets[pairBucket(pair)].push(pair);
     }
   }
 
   const missingInOsm = official.filter((_, oi) => missingInOsmFlags[oi]);
-  return { matched, missingInOsm, onlyInOsm, needsTagging };
+  return { ...buckets, missingInOsm, onlyInOsm };
+}
+
+type PairBucket = "matched" | "needsTagging" | "valueConflicts";
+
+/**
+ * A pair with any missing tag needs tagging, even if a value also differs:
+ * adding a tag is the actionable part. Only a pair whose every gap is a
+ * disagreement is a value conflict.
+ */
+function pairBucket(pair: PointMatch): PairBucket {
+  if (pair.attributeGaps.length === 0) return "matched";
+  return pair.attributeGaps.some(isMissingTag) ? "needsTagging" : "valueConflicts";
 }
 
 function groupOsmPoints(

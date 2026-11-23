@@ -10,7 +10,22 @@ import {
 } from "./result-buckets";
 import type { DatasetPoint, PointMatch } from "./types";
 
-export type MapPopupTargetId = ResultBucketId | "matched-osm" | "needs-tagging-osm";
+/** Buckets whose entries are official/OSM pairs, drawn with a connecting line. */
+export const PAIR_BUCKET_IDS = [
+  "matched",
+  "needsTagging",
+  "valueConflicts",
+] as const satisfies readonly ResultBucketId[];
+
+export type PairBucketId = (typeof PAIR_BUCKET_IDS)[number];
+
+/** Popup target of the hollow marker drawn at a pair's OSM end. */
+export type PairOsmTargetId =
+  | "matched-osm"
+  | "needs-tagging-osm"
+  | "value-conflicts-osm";
+
+export type MapPopupTargetId = ResultBucketId | PairOsmTargetId;
 
 interface BaseLayerDescriptor {
   sourceId: string;
@@ -67,47 +82,27 @@ const SELECTED_RADIUS: ExpressionSpecification = [
   17,
 ];
 
-const matchLines = {
-  sourceId: "src-match-lines",
-  layerId: "lyr-match-lines",
-  type: "line",
-  targetId: null,
-  visibilityBucket: "matched",
-  paint: {
-    "line-color": RESULT_BUCKETS.matched.color,
-    "line-width": 1.5,
-    "line-opacity": 0.55,
-  },
-} as const satisfies LineLayerDescriptor;
+/** The hollow OSM-end marker and connecting line every pair bucket draws. */
+export interface PairCompanionLayers {
+  osm: CircleLayerDescriptor & { targetId: PairOsmTargetId };
+  lines: LineLayerDescriptor;
+}
 
-const needsTaggingLines = {
-  sourceId: "src-needs-tagging-lines",
-  layerId: "lyr-needs-tagging-lines",
-  type: "line",
-  targetId: null,
-  visibilityBucket: "needsTagging",
-  paint: {
-    "line-color": RESULT_BUCKETS.needsTagging.color,
-    "line-width": 1.5,
-    "line-opacity": 0.55,
-  },
-} as const satisfies LineLayerDescriptor;
+export const PAIR_COMPANION_LAYERS = {
+  matched: pairCompanions("matched", "matched-osm", "match-lines"),
+  needsTagging: pairCompanions(
+    "needsTagging",
+    "needs-tagging-osm",
+    "needs-tagging-lines",
+  ),
+  valueConflicts: pairCompanions(
+    "valueConflicts",
+    "value-conflicts-osm",
+    "value-conflicts-lines",
+  ),
+} as const satisfies Record<PairBucketId, PairCompanionLayers>;
 
-const matchedOsm = hollowPointLayer(
-  "src-matched-osm",
-  "lyr-matched-osm",
-  "matched-osm",
-  "matched",
-  RESULT_BUCKETS.matched.color,
-);
-
-const needsTaggingOsm = hollowPointLayer(
-  "src-needs-tagging-osm",
-  "lyr-needs-tagging-osm",
-  "needs-tagging-osm",
-  "needsTagging",
-  RESULT_BUCKETS.needsTagging.color,
-);
+const pairCompanionList = PAIR_BUCKET_IDS.map((id) => PAIR_COMPANION_LAYERS[id]);
 
 const selected = {
   sourceId: "src-selected",
@@ -124,55 +119,44 @@ const selected = {
   },
 } satisfies CircleLayerDescriptor;
 
-const onlyInOsm = solidPointLayer("onlyInOsm");
-const matched = solidPointLayer("matched");
-const missingInOsm = solidPointLayer("missingInOsm");
-const needsTagging = solidPointLayer("needsTagging");
-
 export const MAP_RESULT_BUCKET_ORDER = [
   "onlyInOsm",
   "matched",
+  "valueConflicts",
   "missingInOsm",
   "needsTagging",
 ] as const satisfies readonly ResultBucketId[];
 
 export const RESULT_BUCKET_LAYER_REGISTRY = {
-  onlyInOsm: {
-    primary: onlyInOsm,
-    companions: [],
-  },
+  onlyInOsm: { primary: solidPointLayer("onlyInOsm"), companions: [] },
   matched: {
-    primary: matched,
-    companions: [matchedOsm, matchLines],
+    primary: solidPointLayer("matched"),
+    companions: companionsOf("matched"),
   },
-  missingInOsm: {
-    primary: missingInOsm,
-    companions: [],
+  valueConflicts: {
+    primary: solidPointLayer("valueConflicts"),
+    companions: companionsOf("valueConflicts"),
   },
+  missingInOsm: { primary: solidPointLayer("missingInOsm"), companions: [] },
   needsTagging: {
-    primary: needsTagging,
-    companions: [needsTaggingOsm, needsTaggingLines],
+    primary: solidPointLayer("needsTagging"),
+    companions: companionsOf("needsTagging"),
   },
 } as const satisfies BucketLayerRegistry;
 
 export const INTERACTIVE_MAP_LAYER_DESCRIPTORS = [
   ...MAP_RESULT_BUCKET_ORDER.map((id) => RESULT_BUCKET_LAYER_REGISTRY[id].primary),
-  matchedOsm,
-  needsTaggingOsm,
+  ...pairCompanionList.map((layers) => layers.osm),
 ] as const satisfies readonly CircleLayerDescriptor[];
 
 export const MAP_OVERLAY_LAYER_DESCRIPTORS = [
-  matchLines,
-  needsTaggingLines,
-  matchedOsm,
-  needsTaggingOsm,
+  ...pairCompanionList.map((layers) => layers.lines),
+  ...pairCompanionList.map((layers) => layers.osm),
   selected,
   ...MAP_RESULT_BUCKET_ORDER.map((id) => RESULT_BUCKET_LAYER_REGISTRY[id].primary),
 ] as const satisfies readonly MapLayerDescriptor[];
 
 export const SELECTED_LAYER = selected;
-export const MATCH_LINES_LAYER = matchLines;
-export const NEEDS_TAGGING_LINES_LAYER = needsTaggingLines;
 
 export function layerDescriptorForPopupTarget(
   targetId: MapPopupTargetId,
@@ -251,25 +235,43 @@ function solidPointLayer<Id extends ResultBucketId>(
   };
 }
 
-function hollowPointLayer(
-  sourceId: string,
-  layerId: string,
-  targetId: MapPopupTargetId,
-  visibilityBucket: ResultBucketId,
-  color: string,
-): CircleLayerDescriptor {
+function companionsOf(id: PairBucketId): readonly MapLayerDescriptor[] {
+  const layers = PAIR_COMPANION_LAYERS[id];
+  return [layers.osm, layers.lines];
+}
+
+function pairCompanions(
+  bucket: PairBucketId,
+  osmSlug: PairOsmTargetId,
+  linesSlug: string,
+): PairCompanionLayers {
+  const color = RESULT_BUCKETS[bucket].color;
   return {
-    sourceId,
-    layerId,
-    type: "circle",
-    targetId,
-    visibilityBucket,
-    paint: {
-      "circle-radius": MARKER_RADIUS,
-      "circle-color": "#ffffff",
-      "circle-opacity": 0.85,
-      "circle-stroke-width": 2.5,
-      "circle-stroke-color": color,
+    osm: {
+      sourceId: `src-${osmSlug}`,
+      layerId: `lyr-${osmSlug}`,
+      type: "circle",
+      targetId: osmSlug,
+      visibilityBucket: bucket,
+      paint: {
+        "circle-radius": MARKER_RADIUS,
+        "circle-color": "#ffffff",
+        "circle-opacity": 0.85,
+        "circle-stroke-width": 2.5,
+        "circle-stroke-color": color,
+      },
+    },
+    lines: {
+      sourceId: `src-${linesSlug}`,
+      layerId: `lyr-${linesSlug}`,
+      type: "line",
+      targetId: null,
+      visibilityBucket: bucket,
+      paint: {
+        "line-color": color,
+        "line-width": 1.5,
+        "line-opacity": 0.55,
+      },
     },
   };
 }

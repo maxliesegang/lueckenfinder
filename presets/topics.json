@@ -67,8 +67,12 @@
     "tagMapping": { "fixed": { "sport": "table_tennis" } }
   },
   "drinking-water": {
-    "osmSelector": { "tags": { "amenity": "drinking_water" } },
-    "broadSelector": { "tags": { "drinking_water": "yes" } }
+    "osmSelector": {
+      "anyOf": [
+        { "tags": { "amenity": "drinking_water" } },
+        { "tags": { "amenity": "fountain", "drinking_water": "yes" } }
+      ]
+    }
   },
   "playground": {
     "osmSelector": { "tags": { "leisure": "playground" } }

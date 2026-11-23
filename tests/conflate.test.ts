@@ -109,24 +109,55 @@ test("does not claim an OSM ref again through broad matching", () => {
   assert.deepEqual(result.missingInOsm, [official[1]]);
 });
 
-test("strict matches with mapped tag differences need review", () => {
+const capacityMapping: Dataset = {
+  ...testDataset({ amenity: "bicycle_parking" }),
+  tagMapping: {
+    fixed: { amenity: "bicycle_parking" },
+    fromProps: { capacity: "spaces", operator: "betreiber" },
+  },
+};
+
+test("a strict match that only disagrees on a value is a conflict, not a fix", () => {
   const official = point("official", 0, { spaces: 20 });
   const osm = point("osm", 0, { amenity: "bicycle_parking", capacity: "10" }, "node/1");
-  const propertyMapping: Dataset = {
-    ...testDataset({ amenity: "bicycle_parking" }),
-    tagMapping: {
-      fixed: { amenity: "bicycle_parking" },
-      fromProps: { capacity: "spaces" },
-    },
-  };
 
-  const result = conflate([official], [osm], propertyMapping, 20);
+  const result = conflate([official], [osm], capacityMapping, 20);
 
   assert.deepEqual(result.matched, []);
+  assert.deepEqual(result.needsTagging, []);
+  assert.equal(result.valueConflicts.length, 1);
+  assert.deepEqual(result.valueConflicts[0].attributeGaps, [
+    { key: "capacity", expected: "20", osmValue: "10" },
+  ]);
+});
+
+test("any missing tag makes a pair a tagging suggestion, conflicts included", () => {
+  const official = point("official", 0, { spaces: 20, betreiber: "Stadt" });
+  const osm = point("osm", 0, { amenity: "bicycle_parking", capacity: "10" }, "node/1");
+
+  const result = conflate([official], [osm], capacityMapping, 20);
+
+  assert.deepEqual(result.valueConflicts, []);
   assert.equal(result.needsTagging.length, 1);
   assert.deepEqual(result.needsTagging[0].attributeGaps, [
     { key: "capacity", expected: "20", osmValue: "10" },
+    { key: "operator", expected: "Stadt", osmValue: undefined },
   ]);
+});
+
+test("a relaxed match with a different primary tag is never offered as a fix", () => {
+  // The relaxed pass found a bench where the official record implies a seat:
+  // retagging it is a judgement call, so it lands with the conflicts.
+  const official = point("official", 0);
+  const broadOsm = point("broad", 0, { amenity: "seat" }, "node/1");
+
+  const result = conflate([official], [], testDataset({ amenity: "bench" }), 20, [
+    broadOsm,
+  ]);
+
+  assert.deepEqual(result.needsTagging, []);
+  assert.deepEqual(result.missingInOsm, []);
+  assert.equal(result.valueConflicts.length, 1);
 });
 
 test("duplicate broad results cannot be claimed by two officials", () => {

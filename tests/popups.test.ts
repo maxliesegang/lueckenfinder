@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { setLanguage } from "../src/i18n";
-import { matchedPopup, missingPopup, reviewPopup } from "../src/popups";
+import { gapPopup, matchedPopup, missingPopup, reviewPopup } from "../src/popups";
 import type { Dataset, DatasetPoint, PointMatch } from "../src/types";
 
 const dataset: Dataset = {
@@ -54,7 +54,7 @@ test("missing popups prioritize readable object details", () => {
   assert.equal(count(html, '<details class="detail-card">'), 1);
 });
 
-test("matched popups show both official and OSM object details", () => {
+test("pair popups show both official and OSM object details", () => {
   setLanguage("en");
   const pair: PointMatch = {
     official: {
@@ -80,7 +80,7 @@ test("matched popups show both official and OSM object details", () => {
     attributeGaps: [{ key: "capacity", expected: "24", osmValue: "12" }],
   };
 
-  const html = renderToStaticMarkup(matchedPopup(pair));
+  const html = renderToStaticMarkup(gapPopup(pair));
 
   assert.match(html, /Official record/);
   assert.match(html, /OSM object/);
@@ -95,6 +95,50 @@ test("matched popups show both official and OSM object details", () => {
     /<details class="detail-card" open(?:=""|)>[\s\S]*Official record/,
   );
 });
+
+test("a value conflict is shown beside OSM's value, never as the fix", () => {
+  setLanguage("en");
+  const html = renderToStaticMarkup(
+    gapPopup(pairWithGaps([{ key: "capacity", expected: "24", osmValue: "12" }])),
+  );
+
+  assert.match(html, /popup--conflict/);
+  assert.match(html, /Values differ/);
+  assert.match(html, /<td>capacity<\/td><td>12<\/td><td>24<\/td>/);
+  assert.doesNotMatch(html, /<strong>24<\/strong>/);
+  assert.doesNotMatch(html, /Missing tags/);
+});
+
+test("missing tags are the suggestion; differing values stay separate", () => {
+  setLanguage("en");
+  const html = renderToStaticMarkup(
+    gapPopup(
+      pairWithGaps([
+        { key: "capacity", expected: "24", osmValue: "12" },
+        { key: "covered", expected: "yes" },
+      ]),
+    ),
+  );
+
+  assert.match(html, /popup--tagging/);
+  assert.match(html, /<td>covered<\/td><td><strong>yes<\/strong><\/td>/);
+  // The conflict still shows, in its own table, unhighlighted.
+  assert.match(html, /<td>capacity<\/td><td>12<\/td><td>24<\/td>/);
+});
+
+function pairWithGaps(attributeGaps: PointMatch["attributeGaps"]): PointMatch {
+  return {
+    official: { lat: 49.01, lon: 8.4, props: { name: "Bike parking" } },
+    osm: {
+      lat: 49.0101,
+      lon: 8.4001,
+      props: { amenity: "bicycle_parking" },
+      osmRef: "node/123",
+    },
+    distanceM: 8,
+    attributeGaps,
+  };
+}
 
 test("matched popups open the selected side and collapse the counterpart", () => {
   setLanguage("en");

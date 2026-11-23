@@ -3,12 +3,16 @@
 Find gaps between official open city data and OpenStreetMap, then fix them
 **manually** for better data quality. The app compares an official GeoJSON
 dataset (e.g. from the Transparenzportal Karlsruhe) against the matching
-OpenStreetMap objects (via an Overpass query) and splits the result into four
+OpenStreetMap objects (via an Overpass query) and splits the result into five
 buckets:
 
 - **Missing in OSM** — official record with no OSM object nearby → go survey and add it.
-- **Needs tags** — a nearby OSM object exists but is missing expected tags.
-- **Matched** — present in both; the app flags attribute gaps on the OSM object.
+- **Missing tags** — a nearby OSM object exists but lacks expected tags → check, then add them.
+- **Values differ** — a nearby OSM object has every expected key, but OSM and
+  the official record disagree on a value (a capacity, an operator) → verify on
+  site; either side may be outdated, which also makes this the list worth
+  sending back to the publisher.
+- **Matched** — present in both, with every expected tag in agreement.
 - **Only in OSM** — OSM object with no official match → review (may be valid, may be stale).
 
 That last bucket only carries meaning when the official source lists *every*
@@ -191,8 +195,11 @@ tagMapping: {
 non-scalar, non-matching, and unlisted `values` are ignored. `constant` and
 `values` are mutually exclusive. Precedence runs selector tags → `fixed` →
 `fromProps`, so a resolved property tag overrides a fixed tag with the same key
-and a fixed tag overrides the selector's. Known values that differ from OSM
-appear in the **Tag differences** result bucket.
+and a fixed tag overrides the selector's. An object lacking an
+expected tag appears under **Missing tags**; one carrying every expected key
+but a different value appears under **Values differ**, which asks for an
+on-site check rather than suggesting a fix — either side may be the outdated
+one.
 
 Map only what the source genuinely knows, and only where the tag says something.
 A column whose common value merely restates what OSM already assumes — `covered`

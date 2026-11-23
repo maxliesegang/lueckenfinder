@@ -49,7 +49,8 @@ const fixedPresetTags: Record<string, Record<string, string>> = {
     leisure: "pitch",
     sport: "table_tennis",
   },
-  "ka-drinking-water": { amenity: "drinking_water" },
+  // Two accepted taggings disagree on amenity, so neither form is expected.
+  "ka-drinking-water": {},
   "ka-playgrounds": { leisure: "playground" },
 };
 

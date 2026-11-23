@@ -7,18 +7,18 @@ import {
   layerIdsForVisibilityTarget,
   MAP_OVERLAY_LAYER_DESCRIPTORS,
   MAP_RESULT_BUCKET_ORDER,
-  MATCH_LINES_LAYER,
   type MapPopupTargetId,
-  NEEDS_TAGGING_LINES_LAYER,
+  PAIR_BUCKET_IDS,
+  PAIR_COMPANION_LAYERS,
   pointMatchesToLineFeatureCollection,
   pointsToFeatureCollection,
   SELECTED_LAYER,
 } from "./map-layers";
 import maplibregl from "./maplibre";
 import {
+  gapPopup,
   matchedPopup,
   missingPopup,
-  needsTaggingPopup,
   type PopupSide,
   reviewPopup,
 } from "./popups";
@@ -100,6 +100,15 @@ interface MapState {
 
 const mapStates = new WeakMap<MlMap, MapState>();
 
+const PAIR_POPUPS: Record<
+  (typeof PAIR_BUCKET_IDS)[number],
+  (pair: PointMatch, side: PopupSide) => ReactElement
+> = {
+  matched: matchedPopup,
+  needsTagging: gapPopup,
+  valueConflicts: gapPopup,
+};
+
 export function initializeMap(map: MlMap): void {
   getMapState(map);
 }
@@ -152,8 +161,13 @@ export function clearResult(map: MlMap): void {
   for (const descriptor of INTERACTIVE_MAP_LAYER_DESCRIPTORS) {
     if (descriptor.targetId) setTargets(map, state, descriptor.targetId, []);
   }
-  setGeoJsonSource(map, MATCH_LINES_LAYER.sourceId, EMPTY_FEATURE_COLLECTION);
-  setGeoJsonSource(map, NEEDS_TAGGING_LINES_LAYER.sourceId, EMPTY_FEATURE_COLLECTION);
+  for (const id of PAIR_BUCKET_IDS) {
+    setGeoJsonSource(
+      map,
+      PAIR_COMPANION_LAYERS[id].lines.sourceId,
+      EMPTY_FEATURE_COLLECTION,
+    );
+  }
 }
 
 function getMapState(map: MlMap): MapState {
@@ -197,22 +211,21 @@ function applyRender(map: MlMap, state: MapState, render: PendingResultRender): 
 
   const { result, dataset } = render;
   applyBucketTargets(map, state, bucketTargets(result, dataset));
-  applyMatchCompanionTargets(
-    map,
-    state,
-    "matched-osm",
-    result.matched,
-    matchedPopup,
-    MATCH_LINES_LAYER.sourceId,
-  );
-  applyMatchCompanionTargets(
-    map,
-    state,
-    "needs-tagging-osm",
-    result.needsTagging,
-    needsTaggingPopup,
-    NEEDS_TAGGING_LINES_LAYER.sourceId,
-  );
+  for (const id of PAIR_BUCKET_IDS) {
+    const layers = PAIR_COMPANION_LAYERS[id];
+    const pairs = result[id];
+    setTargets(
+      map,
+      state,
+      layers.osm.targetId,
+      matchTargets(pairs, "osm", PAIR_POPUPS[id]),
+    );
+    setGeoJsonSource(
+      map,
+      layers.lines.sourceId,
+      pointMatchesToLineFeatureCollection(pairs),
+    );
+  }
 
   clearSelection(map);
   fitToData(map, resultPoints(result));
@@ -228,7 +241,8 @@ function bucketTargets(
     missingInOsm: pointTargets(result.missingInOsm, (point) =>
       missingPopup(point, dataset),
     ),
-    needsTagging: matchTargets(result.needsTagging, "official", needsTaggingPopup),
+    needsTagging: matchTargets(result.needsTagging, "official", gapPopup),
+    valueConflicts: matchTargets(result.valueConflicts, "official", gapPopup),
   };
 }
 
@@ -241,18 +255,6 @@ function applyBucketTargets(
     setTargets(map, state, id, targetsByBucket[id]);
     setLayerVisibility(map, id, state.visibility[id]);
   }
-}
-
-function applyMatchCompanionTargets(
-  map: MlMap,
-  state: MapState,
-  targetId: "matched-osm" | "needs-tagging-osm",
-  pairs: readonly PointMatch[],
-  content: (pair: PointMatch, side: PopupSide) => ReactElement,
-  lineSourceId: string,
-): void {
-  setTargets(map, state, targetId, matchTargets(pairs, "osm", content));
-  setGeoJsonSource(map, lineSourceId, pointMatchesToLineFeatureCollection(pairs));
 }
 
 function pointTargets(
@@ -282,6 +284,7 @@ function resultPoints(result: ConflationResult): DatasetPoint[] {
     ...result.missingInOsm,
     ...result.onlyInOsm,
     ...result.needsTagging.flatMap(matchPoints),
+    ...result.valueConflicts.flatMap(matchPoints),
   ];
 }
 

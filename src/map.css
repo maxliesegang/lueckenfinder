@@ -108,6 +108,11 @@
   --popup-soft: var(--popup-tagging-soft);
 }
 
+.popup--conflict {
+  --popup-color: var(--bucket-conflict);
+  --popup-soft: var(--popup-conflict-soft);
+}
+
 .popup--matched {
   --popup-color: var(--bucket-matched);
   --popup-soft: var(--popup-matched-soft);

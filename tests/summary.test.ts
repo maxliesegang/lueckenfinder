@@ -6,6 +6,7 @@ import type { ConflationResult } from "../src/types";
 const result: ConflationResult = {
   missingInOsm: [{ lon: 8, lat: 49, props: {} }],
   needsTagging: [],
+  valueConflicts: [],
   matched: [],
   onlyInOsm: [],
 };
@@ -14,6 +15,7 @@ test("summary items preserve application visibility across rerenders", () => {
   const items = summaryItems(result, {
     missingInOsm: false,
     needsTagging: true,
+    valueConflicts: true,
     matched: true,
     onlyInOsm: true,
   });
@@ -26,6 +28,7 @@ test("a partial source labels OSM-only results as expected, not as a finding", (
   const visibility = {
     missingInOsm: true,
     needsTagging: true,
+    valueConflicts: true,
     matched: true,
     onlyInOsm: true,
   };
