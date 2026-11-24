@@ -137,9 +137,10 @@ export interface Dataset extends DatasetDefinition {
 }
 
 /**
- * The place a set of datasets belongs to. Nothing in the comparison engine is
- * city-aware — a city only supplies the initial map view and groups datasets
- * in the UI. Overpass bounding boxes still come from the official data extent.
+ * The place a set of datasets belongs to. The comparison engine is city-aware
+ * in one narrow way only: a city may name its boundary, which clips the "only
+ * in OSM" bucket. Otherwise a city supplies the initial map view and groups
+ * datasets in the UI, and Overpass bounding boxes come from the official data.
  */
 export interface CityDefinition {
   id: string;
@@ -153,6 +154,13 @@ export interface CityDefinition {
   country?: string;
   /** Optional open-data portal for the city. */
   sourceUrl?: string;
+  /**
+   * Optional OSM relation of the city's administrative boundary. OSM objects
+   * outside it are dropped from the "only in OSM" bucket, which otherwise picks
+   * up the neighbours inside the rectangle Overpass is asked about. It never
+   * affects matching. See boundary.ts.
+   */
+  osmRelationId?: number;
 }
 
 /**
@@ -173,6 +181,12 @@ export interface DatasetPoint {
   props: Record<string, unknown>;
   /** OSM element type + id when applicable, e.g. "node/12345". */
   osmRef?: string;
+  /**
+   * Bounding box of an OSM way or relation; `lon`/`lat` is its centre. Matching
+   * measures to this box, so an official point inside a large playground or car
+   * park is 0 m from it rather than however far its centre happens to be.
+   */
+  bounds?: [minLon: number, minLat: number, maxLon: number, maxLat: number];
 }
 
 export interface PointMatch {

@@ -1,3 +1,4 @@
+import { type Boundary, isInsideBoundary, loadBoundary } from "./boundary";
 import { conflate } from "./conflate";
 import {
   isValidMatchRadiusM,
@@ -5,7 +6,12 @@ import {
   MAX_MATCH_RADIUS_M,
 } from "./constraints";
 import { buildQueryPlan } from "./dataset-query";
-import { BROAD_QUERY_FAILED, OFFICIAL_NO_POINTS, OFFICIAL_TRUNCATED } from "./errors";
+import {
+  BOUNDARY_UNAVAILABLE,
+  BROAD_QUERY_FAILED,
+  OFFICIAL_NO_POINTS,
+  OFFICIAL_TRUNCATED,
+} from "./errors";
 import { type BBox, bboxOfPoints, padBbox, pointInBbox, snapBbox } from "./geo";
 import { loadOfficial, type OfficialData, type OfficialProvenance } from "./official";
 import { type OverpassResult, oldestOsmBase, runOverpass } from "./overpass";
@@ -29,6 +35,8 @@ export interface ComparisonOutcome {
   officialCount: number;
   warnings: string[];
   freshness: ComparisonFreshness;
+  /** OSM-only objects dropped for lying outside the city boundary. */
+  outsideBoundary: number;
 }
 
 /**
@@ -44,11 +52,14 @@ export interface ComparisonOutcome {
 export interface ComparisonResponseCache {
   official: Map<string, OfficialData>;
   osm: Map<string, OverpassResult>;
+  /** City boundaries by OSM relation id; they do not change within a session. */
+  boundaries: Map<number, Boundary>;
 }
 
 interface ComparisonDependencies {
   loadOfficial: typeof loadOfficial;
   runOverpass: typeof runOverpass;
+  loadBoundary?: typeof loadBoundary;
 }
 
 export interface ComparisonOptions {
@@ -63,11 +74,17 @@ export interface ComparisonOptions {
    * kept: it does not change within a session.
    */
   refreshOsm?: boolean;
+  /**
+   * OSM relation of the city the dataset belongs to (see CityDefinition).
+   * When set, OSM-only objects outside it are dropped; matching is unchanged.
+   */
+  boundaryRelationId?: number;
 }
 
 const defaultDependencies: ComparisonDependencies = {
   loadOfficial,
   runOverpass,
+  loadBoundary,
 };
 
 /**
@@ -84,10 +101,11 @@ interface ComparisonRunData {
   broadOsm?: DatasetPoint[];
   warnings: string[];
   freshness: ComparisonFreshness;
+  boundary: Boundary | null;
 }
 
 export function createComparisonResponseCache(): ComparisonResponseCache {
-  return { official: new Map(), osm: new Map() };
+  return { official: new Map(), osm: new Map(), boundaries: new Map() };
 }
 
 export async function compareDataset(
@@ -105,6 +123,7 @@ export async function compareDataset(
     dependencies = defaultDependencies,
     cache,
     refreshOsm = false,
+    boundaryRelationId,
   } = options;
 
   const officialKey = officialRequestKey(dataset);
@@ -157,12 +176,33 @@ export async function compareDataset(
     osmBase: oldestOsmBase(osmBases),
     official: officialData.provenance,
   };
+
+  let boundary: Boundary | null = null;
+  if (boundaryRelationId !== undefined) {
+    try {
+      boundary = await cityBoundary(boundaryRelationId);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      warnings.push(BOUNDARY_UNAVAILABLE);
+    }
+  }
+
   return compareRequestData(
-    { official, osm, broadOsm, warnings, freshness },
+    { official, osm, broadOsm, warnings, freshness, boundary },
     dataset,
     matchRadiusM,
     onStage,
   );
+
+  /** A failed load is not cached, so the next comparison tries again. */
+  async function cityBoundary(relationId: number): Promise<Boundary> {
+    const hit = cache?.boundaries.get(relationId);
+    if (hit) return hit;
+    const load = dependencies.loadBoundary ?? loadBoundary;
+    const boundary = await load(relationId, { signal });
+    cache?.boundaries.set(relationId, boundary);
+    return boundary;
+  }
 
   /** Run one Overpass request, or reuse an identical one from the cache. */
   async function runQuery(
@@ -189,17 +229,27 @@ function compareRequestData(
 ): ComparisonOutcome {
   onStage({ type: "conflate" });
   const bbox = resultBbox(data.official, matchRadiusM);
+  const result = conflate(
+    data.official,
+    data.osm.filter((point) => pointInBbox(point, bbox)),
+    dataset,
+    matchRadiusM,
+    data.broadOsm?.filter((point) => pointInBbox(point, bbox)),
+  );
+
+  // Only the leftovers are clipped: an official record near the border may
+  // rightly pair with an object just across it.
+  const { boundary } = data;
+  const onlyInOsm = boundary
+    ? result.onlyInOsm.filter((point) => isInsideBoundary(boundary, point))
+    : result.onlyInOsm;
+
   return {
-    result: conflate(
-      data.official,
-      data.osm.filter((point) => pointInBbox(point, bbox)),
-      dataset,
-      matchRadiusM,
-      data.broadOsm?.filter((point) => pointInBbox(point, bbox)),
-    ),
+    result: { ...result, onlyInOsm },
     officialCount: data.official.length,
     warnings: [...data.warnings],
     freshness: data.freshness,
+    outsideBoundary: result.onlyInOsm.length - onlyInOsm.length,
   };
 }
 

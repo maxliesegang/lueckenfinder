@@ -25,7 +25,8 @@ rather than the browser.
     "center": [8.4037, 49.0069],  // [lon, lat], initial map view
     "zoom": 12,                   // 0–24
     "country": "DE",              // optional, ISO 3166-1 alpha-2
-    "sourceUrl": "https://transparenz.karlsruhe.de/" // optional portal link
+    "sourceUrl": "https://transparenz.karlsruhe.de/", // optional portal link
+    "osmRelationId": 62518         // optional; the city's boundary relation in OSM
   },
   "datasets": [
     {
@@ -100,6 +101,18 @@ relaxed candidate, so a garage mapped without its subtype comes back as a
 tagging suggestion instead of a phantom gap. The on-street values stay out of
 the relaxed half too, or the bay outside the garage entrance would be offered
 the garage's `capacity`.
+
+## Where does the city end?
+
+Overpass is asked about a rectangle around the official data, and a rectangle
+around a city holds slices of its neighbours. Their objects can never be on the
+city's list, so for an exhaustive source each one is reported as "only in OSM".
+Give the city its `osmRelationId` — the `boundary=administrative` relation on
+openstreetmap.org whose name and municipality key match the city (Karlsruhe is
+62518) — and the app fetches that boundary once per session and drops OSM-only
+objects outside it. Matching is not affected: an official record near the
+border may still pair with an object just across it. In Karlsruhe this removed
+about a fifth of the OSM-only glass containers.
 
 ## How far apart may a pair be?
 

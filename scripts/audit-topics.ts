@@ -21,6 +21,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadBoundary } from "../src/boundary";
 import { datasetsFromPack } from "../src/city-pack";
 import { compareDataset, createComparisonResponseCache } from "../src/comparison";
 import { datasetMatchRadiusM } from "../src/constraints";
@@ -137,7 +138,13 @@ async function probeShippedDatasets(cityIds: readonly string[]): Promise<void> {
       try {
         const outcome = await compareDataset(dataset, datasetMatchRadiusM(dataset), {
           cache,
-          dependencies: { loadOfficial, runOverpass: probeOverpass },
+          boundaryRelationId: pack.city.osmRelationId,
+          dependencies: {
+            loadOfficial,
+            runOverpass: probeOverpass,
+            loadBoundary: (relationId, options) =>
+              loadBoundary(relationId, { ...options, userAgent: PROBE_USER_AGENT }),
+          },
         });
         probed += 1;
         for (const warning of outcome.warnings) {
@@ -174,6 +181,7 @@ async function probeShippedDatasets(cityIds: readonly string[]): Promise<void> {
             `\`${dataset.id}\``,
             datasetMatchRadiusM(dataset),
             metrics.distantPairs,
+            outcome.outsideBoundary,
             `${claimed} / ${beyondRadius} / ${criteria} / ${none}`,
             formatTopGaps(metrics.gaps),
           ].join(" | "),
@@ -201,13 +209,14 @@ async function probeShippedDatasets(cityIds: readonly string[]): Promise<void> {
         "|---|---|---:|---:|---:|---:|---:|---:|",
         ...rows,
         "",
-        "Why results may be off: pairs flagged as far apart; for each record " +
+        "Why results may be off: pairs flagged as far apart; OSM-only objects " +
+          "dropped for lying outside the city boundary; for each record " +
           "missing from OSM, whether its nearest OSM object is paired with another " +
           "record, beyond the radius, within it but outside the criteria, or absent; " +
           "and the most frequent tag gaps (≠ differing value, + missing tag).",
         "",
-        "| dataset | radius (m) | distant pairs | nearest: paired / beyond / criteria / none | top gaps |",
-        "|---|---:|---:|---|---|",
+        "| dataset | radius (m) | distant pairs | OSM-only outside city | nearest: paired / beyond / criteria / none | top gaps |",
+        "|---|---:|---:|---:|---|---|",
         ...qualityRows,
         ...(signals.length > 0 ? ["", "**Signals**", "", ...signals] : []),
         ...(notes.length > 0 ? ["", "**Notes**", "", ...notes] : []),

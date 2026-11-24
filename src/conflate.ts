@@ -1,4 +1,4 @@
-import { haversineMeters } from "./geo";
+import { distanceToObjectMeters } from "./geo";
 import { assignPoints } from "./matching";
 import { findTagGaps, isMissingTag } from "./tag-matching";
 import type {
@@ -152,12 +152,7 @@ function nearestCandidate(
   let nearest: DatasetPoint | undefined;
   let nearestDistance = radius * NEAREST_SEARCH_RADII;
   for (const candidate of candidates) {
-    const distance = haversineMeters(
-      official.lon,
-      official.lat,
-      candidate.lon,
-      candidate.lat,
-    );
+    const distance = distanceToObjectMeters(official.lon, official.lat, candidate);
     if (distance <= nearestDistance) {
       nearest = candidate;
       nearestDistance = distance;

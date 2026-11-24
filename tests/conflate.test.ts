@@ -229,6 +229,42 @@ test("the nearest-candidate search stops at three match radii", () => {
   assert.equal(far.missingInOsm[0].nearest, null);
 });
 
+test("an official point inside a large OSM area matches it at 0 m", () => {
+  // A playground 300 m long: its centre is 140 m from the official point, which
+  // lies inside it. Measured centre to centre, a 100 m radius missed it.
+  const official = point("official", 10);
+  const area: DatasetPoint = {
+    ...point("area", 150, { leisure: "playground" }, "way/1"),
+    bounds: [-0.001, point("s", 0).lat, 0.001, point("n", 300).lat],
+  };
+
+  const result = conflate(
+    [official],
+    [area],
+    testDataset({ leisure: "playground" }),
+    100,
+  );
+
+  assert.equal(result.matched.length, 1);
+  assert.equal(result.matched[0].distanceM, 0);
+  assert.equal(result.matched[0].distant, false);
+  assert.deepEqual(result.onlyInOsm, []);
+});
+
+test("distance to an area is measured to its edge from outside", () => {
+  const area: DatasetPoint = {
+    ...point("area", 0, {}, "way/1"),
+    bounds: [-0.001, point("s", 0).lat, 0.001, point("n", 100).lat],
+  };
+  const official = point("official", 160);
+
+  const result = conflate([official], [area], testDataset(), 100);
+
+  // 60 m past the northern edge, though 110 m from the centre.
+  assert.equal(result.matched.length, 1);
+  assert.equal(Math.round(result.matched[0].distanceM), 60);
+});
+
 test("pairs in the outer half of the radius are flagged as distant", () => {
   const official = [point("close", 0), point("far", 1_000)];
   const osm = [

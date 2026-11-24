@@ -21,6 +21,25 @@ export function haversineMeters(
 
 export type BBox = [minLon: number, minLat: number, maxLon: number, maxLat: number];
 
+/**
+ * Distance in metres from a point to an object: to its bounding box when it
+ * has one (0 inside), otherwise to its position. A box approximates the shape,
+ * so a point in the corner of an L-shaped area also counts as inside — the
+ * overestimate errs toward matching, which the one-to-one assignment and the
+ * distant-pair flag keep in check.
+ */
+export function distanceToObjectMeters(
+  lon: number,
+  lat: number,
+  object: { lon: number; lat: number; bounds?: BBox },
+): number {
+  if (!object.bounds) return haversineMeters(lon, lat, object.lon, object.lat);
+  const [minLon, minLat, maxLon, maxLat] = object.bounds;
+  const nearestLon = Math.min(Math.max(lon, minLon), maxLon);
+  const nearestLat = Math.min(Math.max(lat, minLat), maxLat);
+  return haversineMeters(lon, lat, nearestLon, nearestLat);
+}
+
 export function bboxOfPoints(points: Array<{ lon: number; lat: number }>): BBox {
   if (points.length === 0) {
     throw new Error("Cannot calculate a bounding box for an empty point set.");

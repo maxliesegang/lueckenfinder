@@ -403,6 +403,38 @@ test("a preset with no city has no cache file to try", async () => {
   assert.deepEqual(calls, [definition.geojsonUrl]);
 });
 
+test("Overpass ways and relations are positioned by their bounds", () => {
+  const [area] = parseOverpassResponse({
+    elements: [
+      {
+        type: "way",
+        id: 7,
+        bounds: { minlat: 49, minlon: 8, maxlat: 49.002, maxlon: 8.004 },
+        tags: { leisure: "playground" },
+      },
+    ],
+  });
+  assert.ok(area);
+  assert.deepEqual(area.bounds, [8, 49, 8.004, 49.002]);
+  assert.equal(area.osmRef, "way/7");
+  // Its position is the middle of its box, as Overpass's own `center` would be.
+  assert.ok(Math.abs(area.lon - 8.002) < 1e-9);
+  assert.ok(Math.abs(area.lat - 49.001) < 1e-9);
+  assert.throws(
+    () =>
+      parseOverpassResponse({
+        elements: [
+          {
+            type: "way",
+            id: 7,
+            bounds: { minlat: 49.1, minlon: 8, maxlat: 49, maxlon: 8.1 },
+          },
+        ],
+      }),
+    /Invalid bounds/,
+  );
+});
+
 test("Overpass validates response elements and WGS84 positions", () => {
   assert.deepEqual(
     parseOverpassResponse({
@@ -456,7 +488,7 @@ test("Overpass substitutes all bbox tokens in the encoded request", async () => 
   const query = decodeURIComponent(requestBody.slice("data=".length));
   assert.doesNotMatch(query, /\{\{bbox\}\}/);
   assert.equal(query.match(/48,8,50,9/g)?.length, 2);
-  assert.match(query, /out center tags qt;/);
+  assert.match(query, /out tags bb qt;/);
 });
 
 test("Overpass does not retry a deterministic query error", async () => {

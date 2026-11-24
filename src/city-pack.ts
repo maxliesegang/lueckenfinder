@@ -49,6 +49,18 @@ export function parseCityDefinition(value: unknown): CityDefinition | null {
     city.sourceUrl = sourceUrl;
   }
 
+  // It is interpolated into an Overpass query, so nothing but a positive
+  // integer gets through.
+  if (value.osmRelationId !== undefined) {
+    if (
+      !Number.isSafeInteger(value.osmRelationId) ||
+      (value.osmRelationId as number) <= 0
+    ) {
+      return null;
+    }
+    city.osmRelationId = value.osmRelationId as number;
+  }
+
   return city;
 }
 

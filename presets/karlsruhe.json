@@ -8,7 +8,8 @@
     ],
     "zoom": 12,
     "country": "DE",
-    "sourceUrl": "https://transparenz.karlsruhe.de/"
+    "sourceUrl": "https://transparenz.karlsruhe.de/",
+    "osmRelationId": 62518
   },
   "datasets": [
     {

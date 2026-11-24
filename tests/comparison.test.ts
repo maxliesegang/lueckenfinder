@@ -293,6 +293,73 @@ test("splitting one response still reports unmatched strict objects as OSM-only"
   assert.equal(outcome.result.onlyInOsm.length, 1);
 });
 
+const squareAround = {
+  rings: [
+    [
+      [7.99, 48.99],
+      [8.01, 48.99],
+      [8.01, 49.01],
+      [7.99, 49.01],
+      [7.99, 48.99],
+    ] as [number, number][],
+  ],
+  bbox: [7.99, 48.99, 8.01, 49.01] as [number, number, number, number],
+};
+
+test("OSM-only objects outside the city boundary are dropped", async () => {
+  const cache = createComparisonResponseCache();
+  const strictOnly = { ...dataset, broadMatchQuery: undefined };
+  // Both are unmatched; one lies across the city border.
+  const inside = { ...pointNorth(500, { amenity: "bench" }), osmRef: "node/2" };
+  const outside = { ...pointNorth(1_500, { amenity: "bench" }), osmRef: "node/3" };
+  let boundaryLoads = 0;
+  const dependencies = {
+    loadOfficial: async () => officialData([official, pointNorth(1_600)]),
+    runOverpass: async () => overpass([inside, outside]),
+    loadBoundary: async (relationId: number) => {
+      boundaryLoads += 1;
+      assert.equal(relationId, 62518);
+      return squareAround;
+    },
+  };
+
+  const outcome = await compareDataset(strictOnly, 30, {
+    cache,
+    dependencies,
+    boundaryRelationId: 62518,
+  });
+  await compareDataset(strictOnly, 30, {
+    cache,
+    dependencies,
+    boundaryRelationId: 62518,
+  });
+
+  assert.deepEqual(
+    outcome.result.onlyInOsm.map((point) => point.osmRef),
+    ["node/2"],
+  );
+  assert.equal(outcome.outsideBoundary, 1);
+  assert.equal(boundaryLoads, 1, "the boundary is fetched once per session");
+});
+
+test("an unavailable boundary warns and clips nothing", async () => {
+  const outside = { ...pointNorth(1_500, { amenity: "bench" }), osmRef: "node/3" };
+  const outcome = await compareDataset({ ...dataset, broadMatchQuery: undefined }, 30, {
+    boundaryRelationId: 62518,
+    dependencies: {
+      loadOfficial: async () => officialData([official, pointNorth(1_600)]),
+      runOverpass: async () => overpass([outside]),
+      loadBoundary: async () => {
+        throw new Error("busy");
+      },
+    },
+  });
+
+  assert.equal(outcome.result.onlyInOsm.length, 1);
+  assert.equal(outcome.outsideBoundary, 0);
+  assert.match(outcome.warnings.join(" "), /city boundary could not be loaded/);
+});
+
 test("a truncated official response warns instead of failing", async () => {
   const outcome = await compareDataset(dataset, 30, {
     dependencies: {

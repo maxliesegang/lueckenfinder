@@ -74,8 +74,9 @@ export interface OverpassOptions {
 
 /**
  * Run an Overpass query. `queryBody` is the union body; {{bbox}} is replaced
- * with "south,west,north,east". `out center tags` ensures ways/relations get a
- * representative coordinate.
+ * with "south,west,north,east". `out tags bb` gives ways and relations their
+ * bounding box, whose middle is their position — the same point Overpass's
+ * own `center` would give, which it omits when asked for both.
  */
 export async function runOverpass(
   queryBody: string,
@@ -105,7 +106,7 @@ function buildOverpassQuery(queryBody: string, bbox: BBox): string {
 (
 ${body}
 );
-out center tags qt;`;
+out tags bb qt;`;
 }
 
 function createRequestSignal(
@@ -148,9 +149,13 @@ async function queryBbox(
   depth: number,
 ): Promise<OverpassResult> {
   try {
-    return await fetchOverpassWithFallback(
+    return await fetchOverpass(
       buildOverpassQuery(queryBody, bbox),
       options,
+      (json) => ({
+        points: parseOverpassResponse(json),
+        osmBase: parseOsmBase(json),
+      }),
     );
   } catch (error) {
     if (
@@ -172,10 +177,17 @@ async function queryBbox(
   }
 }
 
-async function fetchOverpassWithFallback(
+/**
+ * Send complete Overpass QL to the first endpoint that answers, with the
+ * retry, fallback and error classification every caller shares. `parse`
+ * validates the JSON inside the loop, so an endpoint returning something
+ * malformed counts as failing and the next one is tried.
+ */
+export async function fetchOverpass<T>(
   ql: string,
   options: OverpassOptions,
-): Promise<OverpassResult> {
+  parse: (json: unknown) => T,
+): Promise<T> {
   const body = `data=${encodeURIComponent(ql)}`;
   const headers: Record<string, string> = {
     "Content-Type": "application/x-www-form-urlencoded",
@@ -203,13 +215,9 @@ async function fetchOverpassWithFallback(
         });
         const responseError = await parseOverpassResponseError(response);
         if (!responseError) {
-          const json: unknown = await response.json();
-          const result = {
-            points: parseOverpassResponse(json),
-            osmBase: parseOsmBase(json),
-          };
+          const parsed = parse(await response.json());
           preferredEndpoint = endpoint;
-          return result;
+          return parsed;
         }
         if (responseError.kind === "terminal" || responseError.kind === "query-size") {
           throw responseError;
@@ -442,10 +450,11 @@ export function parseOverpassResponse(value: unknown): DatasetPoint[] {
     if (!position) return [];
     return [
       {
-        lon: position[0],
-        lat: position[1],
+        lon: position.lon,
+        lat: position.lat,
         props,
         osmRef: `${element.type}/${id}`,
+        ...(position.bounds ? { bounds: position.bounds } : {}),
       },
     ];
   });
@@ -454,12 +463,20 @@ export function parseOverpassResponse(value: unknown): DatasetPoint[] {
 function elementPosition(
   element: Record<string, unknown>,
   index: number,
-): [number, number] | null {
+): { lon: number; lat: number; bounds?: BBox } | null {
   if (element.lat !== undefined || element.lon !== undefined) {
     if (!isValidLat(element.lat) || !isValidLon(element.lon)) {
       throw new TypeError(`Invalid WGS84 coordinate at Overpass element ${index}`);
     }
-    return [element.lon, element.lat];
+    return { lon: element.lon, lat: element.lat };
+  }
+  if (element.bounds !== undefined) {
+    const bounds = parseBounds(element.bounds);
+    if (!bounds) {
+      throw new TypeError(`Invalid bounds at Overpass element ${index}`);
+    }
+    const [minLon, minLat, maxLon, maxLat] = bounds;
+    return { lon: (minLon + maxLon) / 2, lat: (minLat + maxLat) / 2, bounds };
   }
   if (element.center !== undefined) {
     if (
@@ -469,9 +486,25 @@ function elementPosition(
     ) {
       throw new TypeError(`Invalid center at Overpass element ${index}`);
     }
-    return [element.center.lon, element.center.lat];
+    return { lon: element.center.lon, lat: element.center.lat };
   }
   return null;
+}
+
+function parseBounds(value: unknown): BBox | null {
+  if (!isRecord(value)) return null;
+  const { minlon, minlat, maxlon, maxlat } = value;
+  if (
+    !isValidLon(minlon) ||
+    !isValidLat(minlat) ||
+    !isValidLon(maxlon) ||
+    !isValidLat(maxlat) ||
+    minlon > maxlon ||
+    minlat > maxlat
+  ) {
+    return null;
+  }
+  return [minlon, minlat, maxlon, maxlat];
 }
 
 function parseTags(value: unknown, index: number): Record<string, unknown> {

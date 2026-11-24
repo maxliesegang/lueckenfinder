@@ -2,6 +2,7 @@ import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
 import { MATCH_RADIUS_ERROR } from "./constraints";
 import {
+  BOUNDARY_UNAVAILABLE,
   BROAD_QUERY_FAILED,
   CLIPBOARD_UNAVAILABLE,
   DATASET_INVALID,
@@ -143,6 +144,8 @@ const en = {
   "error.overpassReturned": "Overpass returned {{status}}.",
   "error.overpassTimeout": "The Overpass request timed out.",
   "error.invalidDataset": "The dataset definition is invalid.",
+  "warning.boundary":
+    "The city boundary could not be loaded, so OSM-only results may include objects outside the city.",
   "warning.relaxedQuery":
     "The relaxed OSM query failed, so some missing items may only need tags.",
   "warning.officialTruncated":
@@ -207,6 +210,7 @@ const en = {
   "popup.osmOnlyHint":
     "No official match. May be valid (official data isn't exhaustive) or stale. Check before changing.",
   "popup.inspectJosm": "Inspect in JOSM",
+  "popup.insideArea": "inside the OSM area",
   "popup.distantHint":
     "Far apart for a pair: check that this is the same object, or whether one position is off.",
   "popup.nearestTitle": "Nearest OSM candidate, {{distance}} m away:",
@@ -339,6 +343,8 @@ const de: Record<TranslationKey, string> = {
   "error.overpassReturned": "Overpass hat den Status {{status}} zurückgegeben.",
   "error.overpassTimeout": "Die Overpass-Abfrage hat das Zeitlimit überschritten.",
   "error.invalidDataset": "Die Datensatzdefinition ist ungültig.",
+  "warning.boundary":
+    "Die Stadtgrenze konnte nicht geladen werden. Die Ergebnisse „Nur in OSM“ können daher Objekte außerhalb der Stadt enthalten.",
   "warning.relaxedQuery":
     "Die erweiterte OSM-Abfrage ist fehlgeschlagen. Einige fehlende Objekte benötigen möglicherweise nur zusätzliche Tags.",
   "warning.officialTruncated":
@@ -403,6 +409,7 @@ const de: Record<TranslationKey, string> = {
   "popup.osmOnlyHint":
     "Keine amtliche Entsprechung. Das Objekt kann gültig sein (amtliche Daten sind nicht vollständig) oder veraltet. Vor Änderungen prüfen.",
   "popup.inspectJosm": "In JOSM prüfen",
+  "popup.insideArea": "innerhalb der OSM-Fläche",
   "popup.distantHint":
     "Für ein Paar weit auseinander: prüfen, ob es dasselbe Objekt ist oder eine Position abweicht.",
   "popup.nearestTitle": "Nächstes OSM-Objekt, {{distance}} m entfernt:",
@@ -421,6 +428,7 @@ const TRANSLATED_MESSAGES: Partial<Record<string, TranslationKey>> = {
   [OFFICIAL_NO_POINTS]: "error.noOfficialPoints",
   [OFFICIAL_GEOJSON_UNAVAILABLE]: "error.officialGeojson",
   [BROAD_QUERY_FAILED]: "warning.relaxedQuery",
+  [BOUNDARY_UNAVAILABLE]: "warning.boundary",
   [OFFICIAL_TRUNCATED]: "warning.officialTruncated",
   [OVERPASS_TIMEOUT]: "error.overpassTimeout",
   [OVERPASS_INVALID_RESPONSE]: "error.invalidOsmData",

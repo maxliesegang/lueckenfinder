@@ -23,6 +23,8 @@ export interface Comparison {
 export interface RunOptions {
   /** Bypass cached Overpass responses, e.g. to see a fix just made in OSM. */
   refreshOsm?: boolean;
+  /** The dataset's city boundary, which clips the OSM-only bucket. */
+  boundaryRelationId?: number;
 }
 
 /**
@@ -70,6 +72,7 @@ export function useComparison(status: StatusController): Comparison {
         const outcome = await compareDataset(dataset, matchRadiusM, {
           cache,
           refreshOsm: options.refreshOsm,
+          boundaryRelationId: options.boundaryRelationId,
           signal: controller.signal,
           onStage: (stage) => reportStage(stage, setStatus),
         });

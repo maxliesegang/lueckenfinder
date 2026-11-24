@@ -43,6 +43,21 @@ test("optional city fields are validated", () => {
   );
 });
 
+test("a city boundary relation must be a positive integer", () => {
+  assert.deepEqual(parseCityDefinition({ ...city, osmRelationId: 62518 }), {
+    ...city,
+    osmRelationId: 62518,
+  });
+  // It ends up inside an Overpass query, so nothing else gets through.
+  for (const osmRelationId of [0, -1, 1.5, "62518", "1);out;", Number.NaN]) {
+    assert.equal(
+      parseCityDefinition({ ...city, osmRelationId }),
+      null,
+      String(osmRelationId),
+    );
+  }
+});
+
 test("invalid city definitions are rejected", () => {
   assert.equal(parseCityDefinition(null), null);
   assert.equal(parseCityDefinition({ ...city, id: "" }), null);

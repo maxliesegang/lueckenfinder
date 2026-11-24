@@ -95,11 +95,28 @@ export function App() {
       clearComparison();
       setStatus("");
       // A refetch re-checks the same view, so the bucket toggles stay as set.
-      if (!refreshOsm)
+      if (!refreshOsm) {
         setResultVisibility(initialResultBucketVisibility(selectedDataset));
-      void runDatasetComparison(selectedDataset, matchRadius, { refreshOsm });
+      }
+      // Only a dataset that belongs to a city is clipped to it; a custom
+      // dataset is shown in every city and may lie in none of them.
+      const boundaryRelationId = cities.find(
+        (city) => city.id === selectedDataset.cityId,
+      )?.osmRelationId;
+      void runDatasetComparison(selectedDataset, matchRadius, {
+        refreshOsm,
+        boundaryRelationId,
+      });
     },
-    [clearComparison, runDatasetComparison, selectedDataset, matchRadius, setStatus, t],
+    [
+      cities,
+      clearComparison,
+      runDatasetComparison,
+      selectedDataset,
+      matchRadius,
+      setStatus,
+      t,
+    ],
   );
 
   const toggleResultBucketVisibility = useCallback(

@@ -1,5 +1,5 @@
 import Flatbush from "flatbush";
-import { haversineMeters, metersToDegrees } from "./geo";
+import { distanceToObjectMeters, metersToDegrees } from "./geo";
 import type { DatasetPoint } from "./types";
 
 export interface Assignment {
@@ -77,7 +77,13 @@ function findCandidates(
 ): Candidate[] {
   const index = new Flatbush(right.length);
   for (const point of right) {
-    index.add(point.lon, point.lat, point.lon, point.lat);
+    const [minLon, minLat, maxLon, maxLat] = point.bounds ?? [
+      point.lon,
+      point.lat,
+      point.lon,
+      point.lat,
+    ];
+    index.add(minLon, minLat, maxLon, maxLat);
   }
   index.finish();
 
@@ -97,11 +103,10 @@ function findCandidates(
 
     for (const rightIndex of hits) {
       const rightPoint = right[rightIndex];
-      const distanceM = haversineMeters(
+      const distanceM = distanceToObjectMeters(
         leftPoint.lon,
         leftPoint.lat,
-        rightPoint.lon,
-        rightPoint.lat,
+        rightPoint,
       );
       if (distanceM <= radius && isEligible(leftPoint, rightPoint)) {
         candidates.push({ leftIndex, rightIndex, distanceM });

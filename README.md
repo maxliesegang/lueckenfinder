@@ -67,8 +67,15 @@ remembered and reflected in the URL (`?city=karlsruhe`), so a link can open the
 app on a specific city. Selecting a city sets the initial map view and narrows
 the dataset list; your own custom datasets stay visible in every city.
 
-Nothing in the comparison engine is city-aware — Overpass bounding boxes still
-come from each dataset's own official data extent.
+The comparison engine is city-aware in one narrow way: a city may name its OSM
+boundary relation, and OSM-only objects outside it are then dropped instead of
+reported (see [`presets/README.md`](presets/README.md#where-does-the-city-end)).
+Overpass bounding boxes still come from each dataset's own official data extent,
+and matching ignores the boundary.
+
+Distances to OSM ways and relations are measured to their bounding box rather
+than their centre, so an official point inside a large playground or car park
+matches it at 0 m ("inside the OSM area").
 
 ## Setting it up for your own city
 

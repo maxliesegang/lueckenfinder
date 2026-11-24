@@ -165,11 +165,16 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
   );
 }
 
-/** A pair's distance, marked when it is far for a pair (see conflate.ts). */
+/**
+ * A pair's distance, marked when it is far for a pair (see conflate.ts).
+ * Distances to an OSM area are measured to its outline, so 0 means the point
+ * lies inside it — said in words, since the area's marker sits at its centre.
+ */
 function DistanceBadge({ pair }: { pair: PointMatch }) {
+  const inside = pair.distanceM === 0 && pair.osm.bounds !== undefined;
   return (
     <span className={pair.distant ? "dist-badge dist-badge--far" : "dist-badge"}>
-      {pair.distanceM} m
+      {inside ? t("popup.insideArea") : `${pair.distanceM} m`}
     </span>
   );
 }
