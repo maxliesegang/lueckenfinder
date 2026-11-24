@@ -9,6 +9,21 @@ const OVERPASS_ENDPOINTS = [
   "https://overpass.kumi.systems/api/interpreter",
   "https://lz4.overpass-api.de/api/interpreter",
 ];
+/**
+ * The endpoint that answered last, tried first next time. Public instances
+ * take turns being overloaded; once one has answered, it is the best bet for
+ * the next request too, instead of re-queuing at a busy first entry each time.
+ */
+let preferredEndpoint: string | undefined;
+
+function endpointOrder(): string[] {
+  if (preferredEndpoint === undefined) return [...OVERPASS_ENDPOINTS];
+  return [
+    preferredEndpoint,
+    ...OVERPASS_ENDPOINTS.filter((endpoint) => endpoint !== preferredEndpoint),
+  ];
+}
+
 const DEFAULT_ATTEMPT_TIMEOUT_MS = 100_000;
 const MAX_SERVER_TIMEOUT_SECONDS = 90;
 /** At most eight sequential tiles after an expensive request is rejected. */
@@ -170,7 +185,7 @@ async function fetchOverpassWithFallback(
   let sawFailure = false;
   let capacityFailuresOnly = true;
 
-  for (const endpoint of OVERPASS_ENDPOINTS) {
+  for (const endpoint of endpointOrder()) {
     let rateLimitRetries = 0;
     let transientRetries = 0;
     while (true) {
@@ -189,7 +204,12 @@ async function fetchOverpassWithFallback(
         const responseError = await parseOverpassResponseError(response);
         if (!responseError) {
           const json: unknown = await response.json();
-          return { points: parseOverpassResponse(json), osmBase: parseOsmBase(json) };
+          const result = {
+            points: parseOverpassResponse(json),
+            osmBase: parseOsmBase(json),
+          };
+          preferredEndpoint = endpoint;
+          return result;
         }
         if (responseError.kind === "terminal" || responseError.kind === "query-size") {
           throw responseError;
@@ -265,7 +285,7 @@ async function parseOverpassResponseError(
         : `Overpass error: ${detail}`;
     return new OverpassRequestError(
       message,
-      isQuerySizeError(detail) ? "query-size" : failureKind(response.status),
+      errorDetailKind(detail) ?? failureKind(response.status),
       retryAfterMs(response),
     );
   }
@@ -286,8 +306,22 @@ function failureKind(status: number): FailureKind {
   return "terminal";
 }
 
-function isQuerySizeError(detail: string): boolean {
-  return /timed out|timeout|out of memory|exceed(?:ed|s).*memory/i.test(detail);
+/**
+ * Classify an Overpass error message, where it says more than the status.
+ *
+ * A busy server and a too-expensive query both mention a timeout, and must not
+ * be confused: "Dispatcher_Client::request_read_and_idx::timeout … too busy"
+ * means the request never ran and belongs on another endpoint, while "Query
+ * timed out … after 91 seconds" or running out of memory means it ran and was
+ * too big, which tiling fixes. Tiling a busy server's refusal multiplies the
+ * load on the server that just refused.
+ */
+function errorDetailKind(detail: string): FailureKind | null {
+  if (/dispatcher_client|too busy|at capacity/i.test(detail)) return "transient";
+  if (/query timed out|out of memory|exceed(?:ed|s).*memory/i.test(detail)) {
+    return "query-size";
+  }
+  return null;
 }
 
 function retryAfterMs(response: Response): number | undefined {
@@ -359,6 +393,11 @@ function deduplicatePoints(points: DatasetPoint[]): DatasetPoint[] {
  * informational, so a missing or malformed value degrades to null instead of
  * failing a response whose elements are fine.
  */
+/** Forget the preferred endpoint; for tests, which share this module. */
+export function resetOverpassEndpointPreference(): void {
+  preferredEndpoint = undefined;
+}
+
 export function parseOsmBase(value: unknown): string | null {
   if (!isRecord(value) || !isRecord(value.osm3s)) return null;
   const timestamp = value.osm3s.timestamp_osm_base;

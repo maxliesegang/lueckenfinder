@@ -9,7 +9,11 @@ import {
   encodeShareLink,
 } from "../src/datasets";
 import { loadOfficial, parseOfficialGeoJson, presetCacheUrl } from "../src/official";
-import { parseOverpassResponse, runOverpass } from "../src/overpass";
+import {
+  parseOverpassResponse,
+  resetOverpassEndpointPreference,
+  runOverpass,
+} from "../src/overpass";
 import { PRESET_DATASETS } from "../src/presets";
 import type { Dataset, DatasetDefinition } from "../src/types";
 
@@ -534,6 +538,52 @@ test("Overpass subdivides a query rejected for its runtime", async () => {
   assert.deepEqual(bboxes, ["48,8,50,9", "48,8,49,9", "49,8,50,9"]);
   assert.equal(points.length, 1);
   assert.equal(points[0]?.osmRef, "node/1");
+});
+
+test("a busy server's timeout moves to the next endpoint instead of tiling", async () => {
+  resetOverpassEndpointPreference();
+  const calls: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    const query = decodeURIComponent(String(init?.body).slice("data=".length));
+    calls.push(`${new URL(String(input)).host} ${/\(([-\d.,]+)\);/.exec(query)?.[1]}`);
+    if (calls.length === 1) {
+      return new Response(
+        "<p><strong>Error</strong>: runtime error: open64: 0 Success /osm3s_osm_base " +
+          "Dispatcher_Client::request_read_and_idx::timeout. The server is probably " +
+          "too busy to handle your request.</p>",
+        { headers: { "Content-Type": "text/html" } },
+      );
+    }
+    return Response.json({ elements: [] });
+  };
+
+  await runOverpass(STRICT_QUERY, [8, 48, 9, 50]);
+  // One retry on the same endpoint after the transient refusal, never a split.
+  assert.deepEqual(calls, ["overpass-api.de 48,8,50,9", "overpass-api.de 48,8,50,9"]);
+});
+
+test("the endpoint that answered last is asked first next time", async () => {
+  resetOverpassEndpointPreference();
+  const hosts: string[] = [];
+  globalThis.fetch = async (input) => {
+    const host = new URL(String(input)).host;
+    hosts.push(host);
+    return host === "overpass-api.de"
+      ? new Response("", { status: 503, statusText: "Service Unavailable" })
+      : Response.json({ elements: [] });
+  };
+
+  await runOverpass(STRICT_QUERY, [8, 48, 9, 50]);
+  assert.deepEqual(hosts, [
+    "overpass-api.de",
+    "overpass-api.de",
+    "overpass.kumi.systems",
+  ]);
+
+  hosts.length = 0;
+  await runOverpass(STRICT_QUERY, [8, 48, 9, 50]);
+  assert.deepEqual(hosts, ["overpass.kumi.systems"]);
+  resetOverpassEndpointPreference();
 });
 
 test("Overpass applies a client-side timeout", async () => {
