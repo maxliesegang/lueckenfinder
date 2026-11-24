@@ -83,6 +83,16 @@ export interface DatasetDefinition {
    */
   exhaustive?: boolean;
 
+  /**
+   * Default match radius in metres for this kind of object, applied when the
+   * dataset is selected (the user may still change it). It belongs to the
+   * density of the thing compared: where OSM holds many more objects than the
+   * source lists — bike racks, single parking bays — a wide radius pairs an
+   * official record that is missing from OSM with its neighbour instead.
+   * Defaults to DEFAULT_MATCH_RADIUS_M.
+   */
+  matchRadiusM?: number;
+
   /** Required attribution string for the official source (CC-BY etc.). */
   attribution: string;
 
@@ -169,8 +179,35 @@ export interface PointMatch {
   official: DatasetPoint;
   osm: DatasetPoint;
   distanceM: number;
+  /**
+   * Paired, but further apart than most true pairs are (see conflate.ts):
+   * either the pairing is wrong or one side's position is off.
+   */
+  distant: boolean;
   /** Tags expected from the official record that OSM is missing or differs on. */
   attributeGaps: TagGap[];
+}
+
+/** An official record no OSM object was matched to. */
+export interface MissingInOsm {
+  official: DatasetPoint;
+  /**
+   * The closest object either OSM query returned, if one lies within a few
+   * match radii — the mapper's first question is whether the record is really
+   * absent or the object is just placed or tagged differently.
+   */
+  nearest: NearestOsmCandidate | null;
+}
+
+export interface NearestOsmCandidate {
+  osm: DatasetPoint;
+  distanceM: number;
+  /**
+   * Why it was not matched: it is paired with another official record, it lies
+   * beyond the match radius, or it is within the radius but fails the
+   * dataset's criteria without lacking any expected tag.
+   */
+  reason: "claimed" | "beyondRadius" | "criteria";
 }
 
 /**
@@ -188,7 +225,7 @@ export interface ConflationResult {
   /** Official records that have a matching OSM object within the radius. */
   matched: PointMatch[];
   /** Official records with no OSM match — candidates to add to OSM. */
-  missingInOsm: DatasetPoint[];
+  missingInOsm: MissingInOsm[];
   /** OSM objects with no official match — review (may be stale, or just not in this dataset). */
   onlyInOsm: DatasetPoint[];
   /**

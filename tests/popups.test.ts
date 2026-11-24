@@ -25,6 +25,49 @@ function countOpenDetails(html: string): number {
   return html.match(/<details class="detail-card" open(?:=""|)>/g)?.length ?? 0;
 }
 
+test("missing popups name the nearest OSM object and why it did not match", () => {
+  setLanguage("en");
+  const official: DatasetPoint = { lat: 49, lon: 8, props: { name: "Rack" } };
+  const nearby: DatasetPoint = {
+    lat: 49.001,
+    lon: 8,
+    props: { amenity: "bicycle_parking" },
+    osmRef: "node/42",
+  };
+
+  const html = renderToStaticMarkup(
+    missingPopup(
+      { official, nearest: { osm: nearby, distanceM: 111.2, reason: "claimed" } },
+      dataset,
+    ),
+  );
+
+  assert.match(html, /Nearest OSM candidate, 111.2 m away/);
+  assert.match(html, /already matched to another official record/);
+  assert.match(html, /openstreetmap\.org\/node\/42/);
+  // Both records stay collapsed; the summary line carries the finding.
+  assert.equal(countOpenDetails(html), 1);
+
+  const alone = renderToStaticMarkup(
+    missingPopup({ official, nearest: null }, dataset),
+  );
+  assert.match(alone, /No OSM object from this comparison nearby/);
+});
+
+test("distant pairs carry a warning badge and hint", () => {
+  setLanguage("en");
+  const pair = { ...pairWithGaps([]), distanceM: 80, distant: true };
+
+  const html = renderToStaticMarkup(matchedPopup(pair));
+
+  assert.match(html, /dist-badge dist-badge--far/);
+  assert.match(html, /Far apart for a pair/);
+  assert.doesNotMatch(
+    renderToStaticMarkup(matchedPopup(pairWithGaps([]))),
+    /Far apart/,
+  );
+});
+
 test("missing popups prioritize readable object details", () => {
   setLanguage("en");
   const point: DatasetPoint = {
@@ -42,7 +85,9 @@ test("missing popups prioritize readable object details", () => {
     },
   };
 
-  const html = renderToStaticMarkup(missingPopup(point, dataset));
+  const html = renderToStaticMarkup(
+    missingPopup({ official: point, nearest: null }, dataset),
+  );
 
   assert.match(html, /Official record/);
   assert.match(html, /Central Toilet/);
@@ -77,6 +122,7 @@ test("pair popups show both official and OSM object details", () => {
       osmRef: "node/123",
     },
     distanceM: 8,
+    distant: false,
     attributeGaps: [{ key: "capacity", expected: "24", osmValue: "12" }],
   };
 
@@ -136,6 +182,7 @@ function pairWithGaps(attributeGaps: PointMatch["attributeGaps"]): PointMatch {
       osmRef: "node/123",
     },
     distanceM: 8,
+    distant: false,
     attributeGaps,
   };
 }
@@ -155,6 +202,7 @@ test("matched popups open the selected side and collapse the counterpart", () =>
       osmRef: "node/123",
     },
     distanceM: 8,
+    distant: false,
     attributeGaps: [],
   };
 

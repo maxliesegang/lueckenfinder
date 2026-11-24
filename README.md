@@ -201,6 +201,14 @@ but a different value appears under **Values differ**, which asks for an
 on-site check rather than suggesting a fix — either side may be the outdated
 one.
 
+`matchRadiusM` (1–2000) sets the radius the dataset is compared at, which the
+settings can still override; see
+[`presets/README.md`](presets/README.md#how-far-apart-may-a-pair-be). Pairs in
+the outer half of the radius are flagged as far apart, and every record missing
+from OSM names the nearest object the query returned and why it was not matched
+— already paired with another record, beyond the radius, or nearby but outside
+the dataset's criteria.
+
 Map only what the source genuinely knows, and only where the tag says something.
 A column whose common value merely restates what OSM already assumes — `covered`
 on an ordinary bike rack, say — turns nearly every match into a tag difference

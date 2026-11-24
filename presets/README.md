@@ -34,6 +34,7 @@ rather than the browser.
       "label": "Trinkwasserbrunnen Karlsruhe",
       "geojsonUrl": "https://…/query?…&f=geojson",
       "exhaustive": false,          // optional; see below. Defaults to true
+      "matchRadiusM": 30,           // optional; see below. Defaults to the topic's, else 100
       "attribution": "Datenquelle: Geoportal Stadt Karlsruhe",
       "sourceUrl": "https://geoportal.karlsruhe.de/"
     }
@@ -99,6 +100,23 @@ relaxed candidate, so a garage mapped without its subtype comes back as a
 tagging suggestion instead of a phantom gap. The on-street values stay out of
 the relaxed half too, or the bay outside the garage entrance would be offered
 the garage's `capacity`.
+
+## How far apart may a pair be?
+
+`matchRadiusM` sets the radius a dataset is compared at; the user can still
+change it in the settings. Leave it at the 100 m default where objects are
+sparse and official positions are approximate — recycling containers sit a
+few hundred metres apart, and a smaller radius only reports the imprecisely
+placed ones as missing. Lower it where OSM holds many more objects than the
+source lists and they stand close together: an official bike rack that is
+missing from OSM is otherwise paired with someone else's rack 60 m away, and
+reported as matched. The shipped topics for bike parking, disabled parking
+spaces and table-tennis tables use 30 m for that reason.
+
+Set it on the topic when it follows from the kind of object, on the dataset
+when it follows from one source's precision. Pairs in the outer half of the
+radius are flagged in their popup, which is the quickest way to check a
+radius against real data.
 
 ## Topics
 

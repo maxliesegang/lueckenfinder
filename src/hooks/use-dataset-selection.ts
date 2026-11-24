@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DEFAULT_MATCH_RADIUS_M } from "../constraints";
+import { datasetMatchRadiusM } from "../constraints";
 import type { Dataset } from "../types";
 
 export interface DatasetSelection {
@@ -14,8 +14,9 @@ export interface DatasetSelection {
 
 /**
  * Keeps the selected dataset in sync with the currently available catalog and
- * owns the app-level match radius. Changing selection resets dependent UI, but
- * it does not change the user's chosen radius.
+ * owns the match radius. Selecting a dataset resets dependent UI and applies
+ * the dataset's own radius: what suits sparse recycling containers pairs dense
+ * bike racks with their neighbours. The user may still change it afterwards.
  */
 export function useDatasetSelection(
   datasets: readonly Dataset[],
@@ -24,7 +25,9 @@ export function useDatasetSelection(
   const [selectedDatasetId, setSelectedDatasetId] = useState<string | undefined>(
     () => datasets[0]?.id,
   );
-  const [matchRadius, setMatchRadius] = useState<number>(DEFAULT_MATCH_RADIUS_M);
+  const [matchRadius, setMatchRadius] = useState<number>(() =>
+    datasetMatchRadiusM(datasets[0]),
+  );
 
   const selectedDataset = useMemo(
     () => datasets.find((dataset) => dataset.id === selectedDatasetId),
@@ -35,6 +38,7 @@ export function useDatasetSelection(
     (dataset: Dataset | undefined) => {
       resetSelectionState();
       setSelectedDatasetId(dataset?.id);
+      setMatchRadius(datasetMatchRadiusM(dataset));
     },
     [resetSelectionState],
   );

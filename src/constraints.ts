@@ -15,6 +15,13 @@ export const DEFAULT_MATCH_RADIUS_M = 100;
 export const MAX_MATCH_RADIUS_M = 2_000;
 export const MATCH_RADIUS_ERROR = "Match radius must be between 1 and 2,000 metres.";
 
+/** The radius a dataset is compared at unless the user changes it. */
+export function datasetMatchRadiusM(
+  dataset: { matchRadiusM?: number } | undefined,
+): number {
+  return dataset?.matchRadiusM ?? DEFAULT_MATCH_RADIUS_M;
+}
+
 export function isValidMatchRadiusM(value: unknown): value is number {
   return (
     typeof value === "number" &&

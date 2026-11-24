@@ -41,7 +41,12 @@ function parseTopicCatalog(value: unknown): ReadonlyMap<string, OsmCriteria> {
       throw new TypeError(`Invalid topic id "${topicId}"`);
     }
     const criteria = parseOsmCriteria(entry);
-    if (criteria === null || Object.keys(criteria).length === 0) {
+    if (
+      criteria === null ||
+      Object.keys(criteria).length === 0 ||
+      // Datasets ignore an unusable radius; a shipped topic must not have one.
+      (entry.matchRadiusM !== undefined && criteria.matchRadiusM === undefined)
+    ) {
       throw new TypeError(`Invalid topic "${topicId}"`);
     }
     topics.set(topicId, criteria);

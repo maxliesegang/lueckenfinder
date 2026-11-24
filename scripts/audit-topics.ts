@@ -23,7 +23,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { datasetsFromPack } from "../src/city-pack";
 import { compareDataset, createComparisonResponseCache } from "../src/comparison";
-import { DEFAULT_MATCH_RADIUS_M } from "../src/constraints";
+import { datasetMatchRadiusM } from "../src/constraints";
 import { OFFICIAL_TRUNCATED } from "../src/errors";
 import type { BBox } from "../src/geo";
 import {
@@ -132,7 +132,7 @@ async function probeShippedDatasets(cityIds: readonly string[]): Promise<void> {
 
     for (const dataset of datasetsFromPack(pack)) {
       try {
-        const outcome = await compareDataset(dataset, DEFAULT_MATCH_RADIUS_M, {
+        const outcome = await compareDataset(dataset, datasetMatchRadiusM(dataset), {
           cache,
           dependencies: { loadOfficial, runOverpass: probeOverpass },
         });

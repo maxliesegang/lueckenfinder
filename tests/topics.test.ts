@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { parseCityPack } from "../src/city-pack";
+import { DEFAULT_MATCH_RADIUS_M, datasetMatchRadiusM } from "../src/constraints";
 import { mergeOsmCriteria } from "../src/dataset-criteria";
 import { parseDatasetDefinition } from "../src/dataset-definition";
 import { matchesSelector, selectorFixedTags } from "../src/osm-selector";
@@ -57,6 +58,36 @@ test("drinking water accepts both taggings of a drinking fountain", () => {
   assert.equal(strict({ amenity: "toilets", drinking_water: "yes" }), false);
   // The branches disagree on amenity, so no form is imposed on the other.
   assert.deepEqual(selectorFixedTags(selector), {});
+});
+
+test("a topic's match radius applies unless the dataset states its own", () => {
+  const fromTopic = parseDatasetDefinition({ ...base, topic: "bicycle-parking" });
+  assert.equal(fromTopic?.matchRadiusM, 30);
+  assert.equal(datasetMatchRadiusM(fromTopic ?? undefined), 30);
+
+  const own = parseDatasetDefinition({
+    ...base,
+    topic: "bicycle-parking",
+    matchRadiusM: 15,
+  });
+  assert.equal(own?.matchRadiusM, 15);
+
+  // No radius anywhere: the app default, and nothing written into the payload.
+  const none = parseDatasetDefinition({ ...base, topic: "recycling-glass" });
+  assert.ok(none);
+  assert.equal("matchRadiusM" in none, false);
+  assert.equal(datasetMatchRadiusM(none), DEFAULT_MATCH_RADIUS_M);
+
+  // An unusable radius is ignored, as stored payloads always had them, so the
+  // topic's applies rather than the dataset being dropped.
+  for (const matchRadiusM of [0, -5, 5_000, "30", Number.NaN]) {
+    assert.equal(
+      parseDatasetDefinition({ ...base, topic: "bicycle-parking", matchRadiusM })
+        ?.matchRadiusM,
+      30,
+      String(matchRadiusM),
+    );
+  }
 });
 
 test("an unknown topic fails the parse rather than resolving to nothing", () => {

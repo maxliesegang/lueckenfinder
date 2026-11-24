@@ -88,7 +88,12 @@ test("includes a match exactly on the radius boundary", () => {
   const outside = point("outside", 100.001, {}, "node/2");
   const beyondBoundary = conflate([official], [outside], testDataset(), 100);
   assert.equal(beyondBoundary.matched.length, 0);
-  assert.deepEqual(beyondBoundary.missingInOsm, [official]);
+  assert.deepEqual(beyondBoundary.missingInOsm, [
+    {
+      official,
+      nearest: { osm: outside, distanceM: 100, reason: "beyondRadius" },
+    },
+  ]);
 });
 
 test("does not claim an OSM ref again through broad matching", () => {
@@ -106,7 +111,10 @@ test("does not claim an OSM ref again through broad matching", () => {
 
   assert.equal(result.matched.length, 1);
   assert.deepEqual(result.needsTagging, []);
-  assert.deepEqual(result.missingInOsm, [official[1]]);
+  assert.deepEqual(
+    result.missingInOsm.map((missing) => missing.official),
+    [official[1]],
+  );
 });
 
 const capacityMapping: Dataset = {
@@ -189,5 +197,52 @@ test("leaves zero-gap broad matches missing", () => {
   ]);
 
   assert.deepEqual(result.needsTagging, []);
-  assert.deepEqual(result.missingInOsm, [official]);
+  // Right there, but nothing for the mapper to add: the popup says so.
+  assert.deepEqual(result.missingInOsm, [
+    { official, nearest: { osm: broadOsm, distanceM: 0, reason: "criteria" } },
+  ]);
+});
+
+test("a missing record names an object already paired with its neighbour", () => {
+  const official = [point("a", 0), point("b", 10)];
+  const osm = point("osm", 2, { amenity: "bench" }, "node/1");
+
+  const result = conflate(official, [osm], testDataset({ amenity: "bench" }), 20);
+
+  assert.equal(result.matched.length, 1);
+  assert.deepEqual(result.missingInOsm, [
+    { official: official[1], nearest: { osm, distanceM: 8, reason: "claimed" } },
+  ]);
+});
+
+test("the nearest-candidate search stops at three match radii", () => {
+  const official = point("official", 0);
+  const near = conflate(
+    [official],
+    [point("osm", 59, {}, "node/1")],
+    testDataset(),
+    20,
+  );
+  const far = conflate([official], [point("osm", 61, {}, "node/1")], testDataset(), 20);
+
+  assert.equal(near.missingInOsm[0].nearest?.reason, "beyondRadius");
+  assert.equal(far.missingInOsm[0].nearest, null);
+});
+
+test("pairs in the outer half of the radius are flagged as distant", () => {
+  const official = [point("close", 0), point("far", 1_000)];
+  const osm = [
+    point("osm-close", 50, {}, "node/1"),
+    point("osm-far", 1_051, {}, "node/2"),
+  ];
+
+  const result = conflate(official, osm, testDataset(), 100);
+
+  assert.deepEqual(
+    result.matched.map((pair) => [pair.distanceM, pair.distant]),
+    [
+      [50, false],
+      [51, true],
+    ],
+  );
 });

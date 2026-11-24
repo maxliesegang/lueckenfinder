@@ -121,11 +121,18 @@ test("raw Overpass bodies that fight the request wrapper are rejected", () => {
   );
 });
 
-test("legacy dataset match radii are ignored", () => {
-  assert.deepEqual(
-    parseDatasetDefinition({ ...definition, matchRadiusM: Number.NaN }),
-    definition,
-  );
+test("an unusable stored match radius is ignored, a valid one kept", () => {
+  for (const matchRadiusM of [Number.NaN, 0, 50_000, "25"]) {
+    assert.deepEqual(
+      parseDatasetDefinition({ ...definition, matchRadiusM }),
+      definition,
+      String(matchRadiusM),
+    );
+  }
+  assert.deepEqual(parseDatasetDefinition({ ...definition, matchRadiusM: 25 }), {
+    ...definition,
+    matchRadiusM: 25,
+  });
 });
 
 test("property tag rules are validated and preserved", () => {

@@ -57,7 +57,7 @@ function point(lon: number, lat: number): DatasetPoint {
 function result(missing: DatasetPoint): ConflationResult {
   return {
     matched: [],
-    missingInOsm: [missing],
+    missingInOsm: [{ official: missing, nearest: null }],
     onlyInOsm: [],
     needsTagging: [],
     valueConflicts: [],
@@ -67,7 +67,7 @@ function result(missing: DatasetPoint): ConflationResult {
 function populatedResult(): ConflationResult {
   return {
     matched: [match(point(8, 49), point(8.001, 49.001))],
-    missingInOsm: [point(8.1, 49.1)],
+    missingInOsm: [{ official: point(8.1, 49.1), nearest: null }],
     onlyInOsm: [point(8.2, 49.2)],
     needsTagging: [
       match(point(8.3, 49.3), point(8.301, 49.301), [
@@ -87,7 +87,7 @@ function match(
   osm: DatasetPoint,
   attributeGaps: PointMatch["attributeGaps"] = [],
 ): PointMatch {
-  return { official, osm, distanceM: 1, attributeGaps };
+  return { official, osm, distanceM: 1, distant: false, attributeGaps };
 }
 
 function firstCoordinates(data: unknown): unknown {

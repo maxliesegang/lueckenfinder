@@ -10,6 +10,7 @@
  * silently leaving the other cities behind.
  */
 
+import { isValidMatchRadiusM } from "./constraints";
 import { type OsmSelector, parseOsmSelector } from "./osm-selector";
 import type { PropertyTagMapping, PropertyTagRule, TagMapping } from "./types";
 import { isRecord, nonEmptyString } from "./validation";
@@ -43,6 +44,11 @@ export interface OsmCriteria {
   broadSelector?: OsmSelector;
   broadMatchQuery?: string;
   tagMapping?: TagMapping;
+  /**
+   * Not OSM criteria strictly, but a property of the same kind of thing: how
+   * far apart an official record and its OSM object may be (see types.ts).
+   */
+  matchRadiusM?: number;
 }
 
 /**
@@ -96,6 +102,14 @@ export function parseOsmCriteria(value: Record<string, unknown>): OsmCriteria | 
     criteria.tagMapping = tagMapping;
   }
 
+  // Lenient on purpose: stored and shared payloads from before radii were
+  // honoured may carry any value, and rejecting one would drop a user's whole
+  // dataset. An unusable radius just falls back to the default. The shipped
+  // topic catalog is checked strictly in topics.ts instead.
+  if (isValidMatchRadiusM(value.matchRadiusM)) {
+    criteria.matchRadiusM = value.matchRadiusM;
+  }
+
   return criteria;
 }
 
@@ -129,6 +143,9 @@ export function mergeOsmCriteria(topic: OsmCriteria, own: OsmCriteria): OsmCrite
 
   const tagMapping = mergeTagMapping(topic.tagMapping, own.tagMapping);
   if (tagMapping !== null) merged.tagMapping = tagMapping;
+
+  const matchRadiusM = own.matchRadiusM ?? topic.matchRadiusM;
+  if (matchRadiusM !== undefined) merged.matchRadiusM = matchRadiusM;
 
   return merged;
 }

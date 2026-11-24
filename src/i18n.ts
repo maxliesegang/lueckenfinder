@@ -87,7 +87,7 @@ const en = {
     "Lückenfinder only suggests possible OpenStreetMap changes. It never edits OSM automatically. Verify every find on the ground and check the official data licence before copying anything into OSM.",
   "about.attribution": "Map data © OpenStreetMap contributors",
   "settings.matchRadiusHint":
-    "Distance to treat an official point and an OSM object as the same place.",
+    "Distance to treat an official point and an OSM object as the same place. Selecting a dataset applies its own default.",
   "actions.compare": "Compare",
   "actions.remove": "Remove",
   "actions.done": "Done",
@@ -202,6 +202,16 @@ const en = {
   "popup.osmOnlyHint":
     "No official match. May be valid (official data isn't exhaustive) or stale. Check before changing.",
   "popup.inspectJosm": "Inspect in JOSM",
+  "popup.distantHint":
+    "Far apart for a pair: check that this is the same object, or whether one position is off.",
+  "popup.nearestTitle": "Nearest OSM candidate, {{distance}} m away:",
+  "popup.nearest.claimed":
+    "already matched to another official record — possibly a duplicate in either source.",
+  "popup.nearest.beyondRadius":
+    "outside the match radius. If it is the same object, one of the positions is off.",
+  "popup.nearest.criteria":
+    "within the radius, but it does not meet this dataset's criteria — check its tags.",
+  "popup.noNearest": "No OSM object from this comparison nearby.",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -264,7 +274,7 @@ const de: Record<TranslationKey, string> = {
     "Lückenfinder schlägt nur mögliche OpenStreetMap-Änderungen vor. Die App bearbeitet OSM niemals automatisch. Prüfe jeden Fund vor Ort und kläre die Lizenz der amtlichen Daten, bevor du etwas nach OSM übernimmst.",
   "about.attribution": "Kartendaten © OpenStreetMap-Mitwirkende",
   "settings.matchRadiusHint":
-    "Abstand, ab dem ein amtlicher Punkt und ein OSM-Objekt als derselbe Ort gelten.",
+    "Abstand, ab dem ein amtlicher Punkt und ein OSM-Objekt als derselbe Ort gelten. Die Auswahl eines Datensatzes setzt dessen Vorgabe.",
   "actions.compare": "Vergleichen",
   "actions.remove": "Entfernen",
   "actions.done": "Fertig",
@@ -383,6 +393,16 @@ const de: Record<TranslationKey, string> = {
   "popup.osmOnlyHint":
     "Keine amtliche Entsprechung. Das Objekt kann gültig sein (amtliche Daten sind nicht vollständig) oder veraltet. Vor Änderungen prüfen.",
   "popup.inspectJosm": "In JOSM prüfen",
+  "popup.distantHint":
+    "Für ein Paar weit auseinander: prüfen, ob es dasselbe Objekt ist oder eine Position abweicht.",
+  "popup.nearestTitle": "Nächstes OSM-Objekt, {{distance}} m entfernt:",
+  "popup.nearest.claimed":
+    "bereits einem anderen amtlichen Datensatz zugeordnet — eventuell ein Duplikat in einer der Quellen.",
+  "popup.nearest.beyondRadius":
+    "außerhalb des Abgleichradius. Ist es dasselbe Objekt, weicht eine der Positionen ab.",
+  "popup.nearest.criteria":
+    "innerhalb des Radius, erfüllt aber nicht die Kriterien dieses Datensatzes — Tags prüfen.",
+  "popup.noNearest": "Kein OSM-Objekt aus diesem Abgleich in der Nähe.",
 };
 
 const TRANSLATED_MESSAGES: Partial<Record<string, TranslationKey>> = {

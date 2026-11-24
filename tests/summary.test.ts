@@ -4,7 +4,7 @@ import { summaryItems } from "../src/summary";
 import type { ConflationResult } from "../src/types";
 
 const result: ConflationResult = {
-  missingInOsm: [{ lon: 8, lat: 49, props: {} }],
+  missingInOsm: [{ official: { lon: 8, lat: 49, props: {} }, nearest: null }],
   needsTagging: [],
   valueConflicts: [],
   matched: [],

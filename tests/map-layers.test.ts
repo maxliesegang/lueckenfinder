@@ -65,6 +65,7 @@ test("matched pairs convert to connecting GeoJSON lines", () => {
   const pair: PointMatch = {
     official: { lon: 8, lat: 49, props: {} },
     osm: { lon: 8.01, lat: 49.01, props: {}, osmRef: "node/1" },
+    distant: false,
     distanceM: 10,
     attributeGaps: [],
   };

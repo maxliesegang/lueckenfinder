@@ -238,9 +238,10 @@ function bucketTargets(
   return {
     onlyInOsm: pointTargets(result.onlyInOsm, reviewPopup),
     matched: matchTargets(result.matched, "official", matchedPopup),
-    missingInOsm: pointTargets(result.missingInOsm, (point) =>
-      missingPopup(point, dataset),
-    ),
+    missingInOsm: result.missingInOsm.map((missing) => ({
+      point: missing.official,
+      content: () => missingPopup(missing, dataset),
+    })),
     needsTagging: matchTargets(result.needsTagging, "official", gapPopup),
     valueConflicts: matchTargets(result.valueConflicts, "official", gapPopup),
   };
@@ -281,7 +282,7 @@ function matchTargets(
 function resultPoints(result: ConflationResult): DatasetPoint[] {
   return [
     ...result.matched.flatMap(matchPoints),
-    ...result.missingInOsm,
+    ...result.missingInOsm.map((missing) => missing.official),
     ...result.onlyInOsm,
     ...result.needsTagging.flatMap(matchPoints),
     ...result.valueConflicts.flatMap(matchPoints),

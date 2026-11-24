@@ -38,7 +38,8 @@
     "osmSelector": {
       "tags": { "amenity": "parking_space", "parking_space": "disabled" }
     },
-    "broadSelector": { "tags": { "amenity": "parking_space" } }
+    "broadSelector": { "tags": { "amenity": "parking_space" } },
+    "matchRadiusM": 30
   },
   "multi-storey-car-park": {
     "osmSelector": {
@@ -51,7 +52,8 @@
     }
   },
   "bicycle-parking": {
-    "osmSelector": { "tags": { "amenity": "bicycle_parking" } }
+    "osmSelector": { "tags": { "amenity": "bicycle_parking" } },
+    "matchRadiusM": 30
   },
   "table-tennis": {
     "osmSelector": {
@@ -64,7 +66,8 @@
         { "tags": { "leisure": "table_tennis_table" } }
       ]
     },
-    "tagMapping": { "fixed": { "sport": "table_tennis" } }
+    "tagMapping": { "fixed": { "sport": "table_tennis" } },
+    "matchRadiusM": 30
   },
   "drinking-water": {
     "osmSelector": {

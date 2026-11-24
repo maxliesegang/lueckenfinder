@@ -155,6 +155,15 @@
   line-height: 1.45;
 }
 
+.popup .hint--warning {
+  color: var(--app-warning);
+}
+
+.nearest-candidate {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--app-border);
+}
+
 .popup table.pp {
   width: 100%;
   margin: var(--kern-metric-space-small, 8px) 0 0;
@@ -239,6 +248,11 @@
   font-weight: 800;
   padding: 0.1rem 0.45rem;
   vertical-align: middle;
+}
+
+.dist-badge--far {
+  background: color-mix(in oklch, var(--app-warning) 16%, transparent);
+  color: var(--app-warning);
 }
 
 .osm-ref {

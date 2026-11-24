@@ -1,6 +1,29 @@
+import { haversineMeters } from "./geo";
 import { assignPoints } from "./matching";
 import { findTagGaps, isMissingTag } from "./tag-matching";
-import type { ConflationResult, Dataset, DatasetPoint, PointMatch } from "./types";
+import type {
+  ConflationResult,
+  Dataset,
+  DatasetPoint,
+  MissingInOsm,
+  NearestOsmCandidate,
+  PointMatch,
+} from "./types";
+
+/**
+ * A pair further apart than this share of the match radius is flagged. The
+ * live probe puts the median true pair within a few metres for most Karlsruhe
+ * datasets, so the outer half of the radius holds the doubtful ones: a wrong
+ * pairing, or a position that is off on one side.
+ */
+const DISTANT_MATCH_FRACTION = 0.5;
+
+/**
+ * How far, in match radii, to look for the nearest OSM object of an unmatched
+ * record. Wide enough to catch an object placed a little off, narrow enough
+ * that the "nearest" is still plausibly the same thing.
+ */
+const NEAREST_SEARCH_RADII = 3;
 
 interface OsmPointGroup {
   point: DatasetPoint;
@@ -39,6 +62,9 @@ export function conflate(
 
   const officialMatched = new Array<boolean>(official.length).fill(false);
   const osmClaimed = new Array<boolean>(osm.length).fill(false);
+  /** Every distinct OSM object either query returned, and which are paired. */
+  const candidates = strictGroups.map((group) => group.point);
+  const claimed = new Set<DatasetPoint>();
   const buckets: Record<PairBucket, PointMatch[]> = {
     matched: [],
     needsTagging: [],
@@ -53,11 +79,13 @@ export function conflate(
 
     const officialPoint = official[assignment.leftIndex];
     const osmPoint = strictGroups[assignment.rightIndex].point;
+    claimed.add(osmPoint);
     const pair = createPointMatch(
       officialPoint,
       osmPoint,
       assignment.distanceM,
       dataset,
+      radius,
     );
     buckets[pairBucket(pair)].push(pair);
   }
@@ -69,6 +97,7 @@ export function conflate(
     const strictOsmRefs = new Set(osm.map((point) => point.osmRef).filter(isDefined));
     const strictOsmPoints = new Set(osm);
     const broadGroups = groupOsmPoints(broadOsm, strictOsmRefs, strictOsmPoints);
+    candidates.push(...broadGroups.map((group) => group.point));
     const unmatchedOfficialIndices = official
       .map((_, oi) => oi)
       .filter((oi) => missingInOsmFlags[oi]);
@@ -86,11 +115,13 @@ export function conflate(
       const officialIndex = unmatchedOfficialIndices[assignment.leftIndex];
       const officialPoint = official[officialIndex];
       const osmPoint = broadGroups[assignment.rightIndex].point;
+      claimed.add(osmPoint);
       const pair = createPointMatch(
         officialPoint,
         osmPoint,
         assignment.distanceM,
         dataset,
+        radius,
       );
 
       missingInOsmFlags[officialIndex] = false;
@@ -98,8 +129,51 @@ export function conflate(
     }
   }
 
-  const missingInOsm = official.filter((_, oi) => missingInOsmFlags[oi]);
+  const missingInOsm: MissingInOsm[] = official
+    .filter((_, oi) => missingInOsmFlags[oi])
+    .map((point) => ({
+      official: point,
+      nearest: nearestCandidate(point, candidates, claimed, radius),
+    }));
   return { ...buckets, missingInOsm, onlyInOsm };
+}
+
+/**
+ * The closest OSM object to an unmatched record, and why it is not its match.
+ * Unmatched records are the minority, so a linear scan is cheaper than an
+ * index here.
+ */
+function nearestCandidate(
+  official: DatasetPoint,
+  candidates: readonly DatasetPoint[],
+  claimed: ReadonlySet<DatasetPoint>,
+  radius: number,
+): NearestOsmCandidate | null {
+  let nearest: DatasetPoint | undefined;
+  let nearestDistance = radius * NEAREST_SEARCH_RADII;
+  for (const candidate of candidates) {
+    const distance = haversineMeters(
+      official.lon,
+      official.lat,
+      candidate.lon,
+      candidate.lat,
+    );
+    if (distance <= nearestDistance) {
+      nearest = candidate;
+      nearestDistance = distance;
+    }
+  }
+  if (!nearest) return null;
+
+  return {
+    osm: nearest,
+    distanceM: roundDistance(nearestDistance),
+    reason: claimed.has(nearest)
+      ? "claimed"
+      : nearestDistance > radius
+        ? "beyondRadius"
+        : "criteria",
+  };
 }
 
 type PairBucket = "matched" | "needsTagging" | "valueConflicts";
@@ -157,13 +231,19 @@ function createPointMatch(
   osm: DatasetPoint,
   distanceM: number,
   dataset: Dataset,
+  radius: number,
 ): PointMatch {
   return {
     official,
     osm,
-    distanceM: Math.round(distanceM * 10) / 10,
+    distanceM: roundDistance(distanceM),
+    distant: distanceM > radius * DISTANT_MATCH_FRACTION,
     attributeGaps: findTagGaps(official, osm, dataset),
   };
+}
+
+function roundDistance(distanceM: number): number {
+  return Math.round(distanceM * 10) / 10;
 }
 
 function isDefined(value: string | undefined): value is string {

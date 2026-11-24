@@ -2,7 +2,14 @@ import type { ReactElement, ReactNode } from "react";
 import { idEditLink, josmAddNodeLink, josmZoomLink, osmObjectLink } from "./editors";
 import { type TranslationKey, t } from "./i18n";
 import { expectedTags, isMissingTag } from "./tag-matching";
-import type { Dataset, DatasetPoint, PointMatch, TagGap } from "./types";
+import type {
+  Dataset,
+  DatasetPoint,
+  MissingInOsm,
+  NearestOsmCandidate,
+  PointMatch,
+  TagGap,
+} from "./types";
 
 export type PopupSide = "official" | "osm";
 
@@ -155,6 +162,49 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
     <a href={href} target="_blank" rel="noopener">
       {children}
     </a>
+  );
+}
+
+/** A pair's distance, marked when it is far for a pair (see conflate.ts). */
+function DistanceBadge({ pair }: { pair: PointMatch }) {
+  return (
+    <span className={pair.distant ? "dist-badge dist-badge--far" : "dist-badge"}>
+      {pair.distanceM} m
+    </span>
+  );
+}
+
+function DistantHint({ pair }: { pair: PointMatch }) {
+  return pair.distant ? (
+    <p className="hint hint--warning">{t("popup.distantHint")}</p>
+  ) : null;
+}
+
+const NEAREST_REASON_KEYS = {
+  claimed: "popup.nearest.claimed",
+  beyondRadius: "popup.nearest.beyondRadius",
+  criteria: "popup.nearest.criteria",
+} as const satisfies Record<NearestOsmCandidate["reason"], TranslationKey>;
+
+/**
+ * The closest object the OSM queries returned, so the mapper can tell a record
+ * that is truly absent from one that is placed or tagged a little differently.
+ */
+function NearestCandidate({ nearest }: { nearest: NearestOsmCandidate | null }) {
+  if (!nearest) return <p className="hint">{t("popup.noNearest")}</p>;
+  const link = osmObjectLink(nearest.osm);
+  return (
+    <div className="nearest-candidate">
+      <p className="hint">
+        <strong>{t("popup.nearestTitle", { distance: nearest.distanceM })}</strong>{" "}
+        {t(NEAREST_REASON_KEYS[nearest.reason])}
+      </p>
+      <DetailSection point={nearest.osm} label={t("popup.osmObject")} />
+      <div className="actions">
+        {link && <ExternalLink href={link}>{t("popup.viewOsm")}</ExternalLink>}
+        <ExternalLink href={idEditLink(nearest.osm)}>{t("popup.editId")}</ExternalLink>
+      </div>
+    </div>
   );
 }
 
@@ -409,7 +459,8 @@ function GapTables({ gaps }: { gaps: readonly TagGap[] }) {
   );
 }
 
-export function missingPopup(point: DatasetPoint, dataset: Dataset): ReactElement {
+export function missingPopup(missing: MissingInOsm, dataset: Dataset): ReactElement {
+  const point = missing.official;
   return (
     <div className="popup popup--missing">
       <strong>{t("popup.missingTitle")}</strong>
@@ -421,6 +472,7 @@ export function missingPopup(point: DatasetPoint, dataset: Dataset): ReactElemen
         <ExternalLink href={idEditLink(point)}>{t("popup.surveyId")}</ExternalLink>
         <a href={josmAddNodeLink(point, dataset)}>{t("popup.precreateJosm")}</a>
       </div>
+      <NearestCandidate nearest={missing.nearest} />
     </div>
   );
 }
@@ -432,9 +484,10 @@ export function matchedPopup(
   return (
     <div className="popup popup--matched">
       <strong>
-        {t("popup.matchedTitle")} <span className="dist-badge">{pair.distanceM} m</span>
+        {t("popup.matchedTitle")} <DistanceBadge pair={pair} />
       </strong>
       <PopupTitle title={pointTitle(pair.official) ?? pointTitle(pair.osm)} />
+      <DistantHint pair={pair} />
       <p className="hint all-good">{t("popup.tagsComplete")}</p>
       <OsmEditActions osm={pair.osm} />
       <MatchDetailSections pair={pair} selectedSide={selectedSide} />
@@ -457,9 +510,10 @@ export function gapPopup(
       <strong>
         {t(needsTags ? "popup.missingTagsTitle" : "popup.valueConflictsTitle")}
       </strong>
-      <span className="dist-badge">{pair.distanceM} m</span>
+      <DistanceBadge pair={pair} />
       <PopupTitle title={pointTitle(pair.official) ?? pointTitle(pair.osm)} />
       {pair.osm.osmRef && <div className="osm-ref">{pair.osm.osmRef}</div>}
+      <DistantHint pair={pair} />
       <GapTables gaps={pair.attributeGaps} />
       <MatchDetailSections pair={pair} selectedSide={selectedSide} />
       <OsmEditActions osm={pair.osm} />
