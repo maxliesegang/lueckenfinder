@@ -221,6 +221,7 @@ async function tryLoadCached(
     const data: OfficialData = {
       points: parseOfficialGeoJson(json),
       truncation: detectTruncation(json),
+      provenance: { kind: "unknown" },
     };
     if (data.truncation) truncations.set(dataset.id, data.truncation);
     return data;

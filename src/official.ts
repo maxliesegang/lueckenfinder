@@ -30,10 +30,32 @@ export interface OfficialTruncation {
   matched: number | null;
 }
 
+/**
+ * Where the official data came from and how old it is:
+ *   - live:     fetched from the source just now (custom datasets, or a preset
+ *               without a build-time copy)
+ *   - build:    the copy `scripts/fetch-presets.ts` fetched when the site was built
+ *   - fallback: the checked-in copy, served because the source was unreachable
+ *               at build time — its age is unknown, and the source may be broken
+ *   - unknown:  a build-time copy with no manifest, as in a local dev checkout
+ */
+export type OfficialProvenance =
+  | { kind: "live" | "build"; fetchedAt: string }
+  | { kind: "fallback" | "unknown" };
+
 export interface OfficialData {
   points: DatasetPoint[];
   truncation: OfficialTruncation | null;
+  provenance: OfficialProvenance;
 }
+
+/**
+ * The manifest `scripts/fetch-presets.ts` writes beside a city's cache files:
+ * dataset id → when it was fetched, or null when the build fell back to the
+ * checked-in copy. Generated at build time and never committed, so a monthly
+ * refresh that changed no data still produces no diff.
+ */
+export type PresetManifest = Record<string, string | null>;
 
 /**
  * Load official data for a dataset. For presets we first try the build-time
@@ -51,13 +73,56 @@ export async function loadOfficial(
       presetCacheUrl(dataset.cityId, dataset.id),
       options.signal,
     );
-    if (cached) return cached;
+    if (cached) {
+      const manifest = await loadPresetManifest(dataset.cityId, options.signal);
+      return { ...cached, provenance: buildProvenance(manifest, dataset.id) };
+    }
   }
+  const fetchedAt = new Date().toISOString();
   const live = await tryLoadOfficial(dataset.geojsonUrl, options.signal);
   if (!live) {
     throw new Error(OFFICIAL_GEOJSON_UNAVAILABLE);
   }
-  return live;
+  return { ...live, provenance: { kind: "live", fetchedAt } };
+}
+
+/** Read a dataset's entry from the build manifest. */
+export function buildProvenance(
+  manifest: PresetManifest | null,
+  datasetId: string,
+): OfficialProvenance {
+  if (manifest === null || !Object.hasOwn(manifest, datasetId)) {
+    return { kind: "unknown" };
+  }
+  const fetchedAt = manifest[datasetId];
+  return fetchedAt === null ? { kind: "fallback" } : { kind: "build", fetchedAt };
+}
+
+/** Validate a manifest; anything malformed is treated as no manifest at all. */
+export function parsePresetManifest(value: unknown): PresetManifest | null {
+  if (!isRecord(value)) return null;
+  for (const entry of Object.values(value)) {
+    if (
+      entry !== null &&
+      (typeof entry !== "string" || !Number.isFinite(Date.parse(entry)))
+    ) {
+      return null;
+    }
+  }
+  return value as PresetManifest;
+}
+
+async function loadPresetManifest(
+  cityId: string,
+  signal: AbortSignal | undefined,
+): Promise<PresetManifest | null> {
+  try {
+    const res = await fetch(presetManifestUrl(cityId), { signal });
+    return res.ok ? parsePresetManifest(await res.json()) : null;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return null;
+  }
 }
 
 /**
@@ -104,10 +169,16 @@ export function presetCacheUrl(cityId: string, datasetId: string): string {
   return new URL(path, import.meta.url).toString();
 }
 
+/** Where `scripts/fetch-presets.ts` wrote a city's build manifest. */
+export function presetManifestUrl(cityId: string): string {
+  const path = `../presets-data/${encodeURIComponent(cityId)}/manifest.json`;
+  return new URL(path, import.meta.url).toString();
+}
+
 async function tryLoadOfficial(
   url: string,
   signal: AbortSignal | undefined,
-): Promise<OfficialData | null> {
+): Promise<Omit<OfficialData, "provenance"> | null> {
   try {
     const res = await fetch(url, { signal });
     if (!res.ok) return null;

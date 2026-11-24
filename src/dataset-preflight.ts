@@ -48,7 +48,7 @@ export async function preflightDataset(
 
   return {
     officialCount: official.points.length,
-    osmCount: osm.length,
+    osmCount: osm.points.length,
     truncated: official.truncation !== null,
   };
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  type ComparisonFreshness,
   type ComparisonStage,
   compareDataset,
   createComparisonResponseCache,
@@ -11,10 +12,17 @@ import type { StatusController } from "./use-status";
 
 export interface Comparison {
   result: ConflationResult | undefined;
+  /** How current the shown result's data is; set together with `result`. */
+  freshness: ComparisonFreshness | undefined;
   running: boolean;
-  run: (dataset: Dataset, matchRadiusM: number) => Promise<void>;
+  run: (dataset: Dataset, matchRadiusM: number, options?: RunOptions) => Promise<void>;
   cancel: () => void;
   clear: () => void;
+}
+
+export interface RunOptions {
+  /** Bypass cached Overpass responses, e.g. to see a fix just made in OSM. */
+  refreshOsm?: boolean;
 }
 
 /**
@@ -27,6 +35,9 @@ export function useComparison(status: StatusController): Comparison {
   const [cache] = useState(createComparisonResponseCache);
   const activeRun = useRef<AbortController | undefined>(undefined);
   const [result, setResult] = useState<ConflationResult | undefined>(undefined);
+  const [freshness, setFreshness] = useState<ComparisonFreshness | undefined>(
+    undefined,
+  );
   const [running, setRunning] = useState(false);
 
   const cancel = useCallback(() => {
@@ -38,6 +49,7 @@ export function useComparison(status: StatusController): Comparison {
   const clear = useCallback(() => {
     cancel();
     setResult(undefined);
+    setFreshness(undefined);
   }, [cancel]);
 
   useEffect(() => () => activeRun.current?.abort(), []);
@@ -45,23 +57,26 @@ export function useComparison(status: StatusController): Comparison {
   const { setStatus, setStatusTimed } = status;
 
   const run = useCallback(
-    async (dataset: Dataset, matchRadiusM: number) => {
+    async (dataset: Dataset, matchRadiusM: number, options: RunOptions = {}) => {
       const controller = new AbortController();
       activeRun.current?.abort();
       activeRun.current = controller;
       setRunning(true);
       setResult(undefined);
+      setFreshness(undefined);
       const startedAt = performance.now();
 
       try {
         const outcome = await compareDataset(dataset, matchRadiusM, {
           cache,
+          refreshOsm: options.refreshOsm,
           signal: controller.signal,
           onStage: (stage) => reportStage(stage, setStatus),
         });
         if (controller.signal.aborted || activeRun.current !== controller) return;
 
         setResult(outcome.result);
+        setFreshness(outcome.freshness);
 
         const featureCount = outcome.officialCount + outcome.result.onlyInOsm.length;
         const elapsedSeconds = formatNumber((performance.now() - startedAt) / 1_000, {
@@ -96,7 +111,7 @@ export function useComparison(status: StatusController): Comparison {
     [cache, setStatus, setStatusTimed],
   );
 
-  return { result, running, run, cancel, clear };
+  return { result, freshness, running, run, cancel, clear };
 }
 
 function reportStage(

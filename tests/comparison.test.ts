@@ -6,6 +6,7 @@ import {
   createComparisonResponseCache,
 } from "../src/comparison";
 import type { OfficialData } from "../src/official";
+import type { OverpassResult } from "../src/overpass";
 import type { Dataset, DatasetPoint } from "../src/types";
 
 const dataset: Dataset = {
@@ -22,7 +23,14 @@ const dataset: Dataset = {
 const official: DatasetPoint = { lon: 8, lat: 49, props: {} };
 
 function officialData(points: DatasetPoint[]): OfficialData {
-  return { points, truncation: null };
+  return { points, truncation: null, provenance: { kind: "unknown" } };
+}
+
+function overpass(
+  points: DatasetPoint[],
+  osmBase: string | null = null,
+): OverpassResult {
+  return { points, osmBase };
 }
 
 function pointNorth(meters: number, props: Record<string, unknown> = {}): DatasetPoint {
@@ -43,7 +51,7 @@ test("compareDataset reports stages and a non-fatal broad-query warning", async 
       loadOfficial: async () => officialData([official]),
       runOverpass: async (query) => {
         if (query === dataset.broadMatchQuery) throw new Error("unavailable");
-        return [];
+        return overpass([]);
       },
     },
   });
@@ -58,7 +66,7 @@ test("compareDataset accepts match-radius boundaries", async () => {
     const outcome = await compareDataset(dataset, matchRadiusM, {
       dependencies: {
         loadOfficial: async () => officialData([official]),
-        runOverpass: async () => [],
+        runOverpass: async () => overpass([]),
       },
     });
     assert.equal(outcome.result.missingInOsm.length, 1);
@@ -78,7 +86,7 @@ test("compareDataset reuses cached requests when only the match radius changes",
     },
     runOverpass: async () => {
       osmRequests += 1;
-      return [osm];
+      return overpass([osm]);
     },
   };
 
@@ -110,7 +118,7 @@ test("two datasets asking OSM the same question share one Overpass request", asy
       ]),
     runOverpass: async (query: string) => {
       queries.push(query);
-      return [];
+      return overpass([]);
     },
   };
 
@@ -154,7 +162,7 @@ test("an identical relaxed query is fetched once across datasets", async () => {
     loadOfficial: async () => officialData([official]),
     runOverpass: async (query: string) => {
       queries.push(query);
-      return [];
+      return overpass([]);
     },
   };
 
@@ -187,7 +195,7 @@ test("compareDataset rejects invalid radii before loading data", async () => {
             loaded = true;
             return officialData([official]);
           },
-          runOverpass: async () => [],
+          runOverpass: async () => overpass([]),
         },
       }),
       /between 1 and 2,000/,
@@ -207,7 +215,7 @@ test("compareDataset forwards cancellation to data loading", async () => {
             reject(options.signal?.reason);
           });
         }),
-      runOverpass: async () => [],
+      runOverpass: async () => overpass([]),
     },
   });
 
@@ -255,7 +263,7 @@ test("selector datasets query Overpass once and classify the result locally", as
       loadOfficial: async () => officialData([official, officialFar]),
       runOverpass: async (query) => {
         queries.push(query);
-        return [strict, broad];
+        return overpass([strict, broad]);
       },
     },
   });
@@ -277,7 +285,7 @@ test("splitting one response still reports unmatched strict objects as OSM-only"
   const outcome = await compareDataset(selectorDataset, 30, {
     dependencies: {
       loadOfficial: async () => officialData([official, officialFar]),
-      runOverpass: async () => [stray],
+      runOverpass: async () => overpass([stray]),
     },
   });
 
@@ -291,12 +299,73 @@ test("a truncated official response warns instead of failing", async () => {
       loadOfficial: async () => ({
         points: [official],
         truncation: { returned: 1000, matched: 5000 },
+        provenance: { kind: "unknown" },
       }),
-      runOverpass: async () => [],
+      runOverpass: async () => overpass([]),
     },
   });
 
   assert.equal(outcome.officialCount, 1);
   assert.equal(outcome.warnings.length, 1);
   assert.match(outcome.warnings[0], /only part of its data/);
+});
+
+test("freshness reports the oldest OSM response and the official provenance", async () => {
+  const outcome = await compareDataset(dataset, 30, {
+    dependencies: {
+      loadOfficial: async () => ({
+        ...officialData([official]),
+        provenance: { kind: "build", fetchedAt: "2026-11-01T04:17:00.000Z" },
+      }),
+      // Raw QL takes two requests; the relaxed one hit a lagging endpoint.
+      runOverpass: async (query) =>
+        overpass(
+          [],
+          query === dataset.broadMatchQuery
+            ? "2026-11-24T09:00:00.000Z"
+            : "2026-11-24T10:00:00.000Z",
+        ),
+    },
+  });
+
+  assert.deepEqual(outcome.freshness, {
+    osmBase: "2026-11-24T09:00:00.000Z",
+    official: { kind: "build", fetchedAt: "2026-11-01T04:17:00.000Z" },
+  });
+});
+
+test("refreshOsm asks Overpass again and replaces the cached response", async () => {
+  const cache = createComparisonResponseCache();
+  const strictOnly = { ...dataset, broadMatchQuery: undefined };
+  let officialRequests = 0;
+  let osmRequests = 0;
+  const dependencies = {
+    loadOfficial: async () => {
+      officialRequests += 1;
+      return officialData([official]);
+    },
+    runOverpass: async () => {
+      osmRequests += 1;
+      // The second answer contains the object a mapper just added.
+      return osmRequests === 1
+        ? overpass([], "2026-11-24T09:00:00.000Z")
+        : overpass([pointNorth(5, { amenity: "bench" })], "2026-11-24T09:05:00.000Z");
+    },
+  };
+
+  const before = await compareDataset(strictOnly, 30, { cache, dependencies });
+  const refreshed = await compareDataset(strictOnly, 30, {
+    cache,
+    dependencies,
+    refreshOsm: true,
+  });
+  const later = await compareDataset(strictOnly, 30, { cache, dependencies });
+
+  assert.equal(before.result.missingInOsm.length, 1);
+  assert.equal(refreshed.result.matched.length, 1);
+  assert.equal(refreshed.freshness.osmBase, "2026-11-24T09:05:00.000Z");
+  // The fresh response is what the cache now serves; official data was kept.
+  assert.equal(later.result.matched.length, 1);
+  assert.equal(osmRequests, 2);
+  assert.equal(officialRequests, 1);
 });

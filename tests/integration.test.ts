@@ -342,13 +342,49 @@ test("an invalid preset cache falls back to the live source", async () => {
     source: "preset",
     cityId: "example-city",
   };
-  assert.deepEqual(await loadOfficial(dataset), {
-    points: [{ lon: 8.4, lat: 49, props: {} }],
-    truncation: null,
-  });
+  const loaded = await loadOfficial(dataset);
+  assert.deepEqual(loaded.points, [{ lon: 8.4, lat: 49, props: {} }]);
+  assert.equal(loaded.truncation, null);
+  // Served live, so it is as fresh as the request.
+  assert.equal(loaded.provenance.kind, "live");
   assert.equal(calls.length, 2);
   assert.match(calls[0] ?? "", /\/presets-data\/example-city\/custom-test\.geojson$/);
   assert.equal(calls[1], definition.geojsonUrl);
+});
+
+test("a build-time copy reports its age from the city's manifest", async () => {
+  const collection = { type: "FeatureCollection", features: [] };
+  const serve = (manifest: unknown) => {
+    const calls: string[] = [];
+    globalThis.fetch = async (input) => {
+      calls.push(String(input));
+      if (String(input).endsWith("/manifest.json")) {
+        return manifest === undefined
+          ? new Response("", { status: 404 })
+          : Response.json(manifest);
+      }
+      return Response.json(collection);
+    };
+    return calls;
+  };
+  const dataset: Dataset = { ...definition, source: "preset", cityId: "example-city" };
+
+  const calls = serve({ "custom-test": "2026-11-01T04:17:00.000Z" });
+  assert.deepEqual((await loadOfficial(dataset)).provenance, {
+    kind: "build",
+    fetchedAt: "2026-11-01T04:17:00.000Z",
+  });
+  assert.match(calls[1] ?? "", /\/presets-data\/example-city\/manifest\.json$/);
+
+  serve({ "custom-test": null });
+  assert.deepEqual((await loadOfficial(dataset)).provenance, { kind: "fallback" });
+
+  // No manifest (a dev checkout) or a malformed one: the age is unknown, and
+  // the data still loads.
+  for (const manifest of [undefined, { "custom-test": "yesterday" }, ["x"]]) {
+    serve(manifest);
+    assert.deepEqual((await loadOfficial(dataset)).provenance, { kind: "unknown" });
+  }
 });
 
 test("a preset with no city has no cache file to try", async () => {
@@ -451,7 +487,7 @@ test("Overpass waits and retries a rate-limited endpoint", async () => {
     return Response.json({ elements: [] });
   };
 
-  assert.deepEqual(await runOverpass(STRICT_QUERY, [8, 48, 9, 50]), []);
+  assert.deepEqual((await runOverpass(STRICT_QUERY, [8, 48, 9, 50])).points, []);
   assert.equal(calls, 2);
 });
 
@@ -472,7 +508,7 @@ test("Overpass retries a transient endpoint failure with bounded backoff", async
     return Response.json({ elements: [] });
   };
 
-  assert.deepEqual(await runOverpass(STRICT_QUERY, [8, 48, 9, 50]), []);
+  assert.deepEqual((await runOverpass(STRICT_QUERY, [8, 48, 9, 50])).points, []);
   assert.equal(calls, 2);
 });
 
@@ -494,7 +530,7 @@ test("Overpass subdivides a query rejected for its runtime", async () => {
     });
   };
 
-  const points = await runOverpass(STRICT_QUERY, [8, 48, 9, 50]);
+  const { points } = await runOverpass(STRICT_QUERY, [8, 48, 9, 50]);
   assert.deepEqual(bboxes, ["48,8,50,9", "48,8,49,9", "49,8,50,9"]);
   assert.equal(points.length, 1);
   assert.equal(points[0]?.osmRef, "node/1");

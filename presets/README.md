@@ -233,3 +233,10 @@ npm run fetch:presets -- --city=karlsruhe   # just one, leaving other portals al
 ```
 
 A full run also reports cache files that no longer belong to any dataset.
+
+Each run also writes `public/presets-data/<city>/manifest.json`, recording when
+every dataset was fetched — or `null` where the source was unreachable and the
+checked-in copy was used instead. The app shows that date (or the fallback)
+beside a comparison's results. The manifest is gitignored: it describes the
+build that serves it, and committing it would turn every monthly refresh into
+a diff even when no data changed.

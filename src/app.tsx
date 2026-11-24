@@ -54,6 +54,7 @@ export function App() {
   const comparison = useComparison(status);
   const {
     result: comparisonResult,
+    freshness: comparisonFreshness,
     running: comparisonRunning,
     run: runDatasetComparison,
     clear: clearComparison,
@@ -84,24 +85,22 @@ export function App() {
     selectFirstAvailableDataset,
   } = useDatasetSelection(cityDatasets, resetSelectionState);
 
-  const runComparison = useCallback(() => {
-    if (!selectedDataset) return;
-    if (!isValidMatchRadiusM(matchRadius)) {
-      setStatus(t("status.error", { message: t("error.matchRadius") }));
-      return;
-    }
-    clearComparison();
-    setStatus("");
-    setResultVisibility(initialResultBucketVisibility(selectedDataset));
-    void runDatasetComparison(selectedDataset, matchRadius);
-  }, [
-    clearComparison,
-    runDatasetComparison,
-    selectedDataset,
-    matchRadius,
-    setStatus,
-    t,
-  ]);
+  const runComparison = useCallback(
+    (refreshOsm = false) => {
+      if (!selectedDataset) return;
+      if (!isValidMatchRadiusM(matchRadius)) {
+        setStatus(t("status.error", { message: t("error.matchRadius") }));
+        return;
+      }
+      clearComparison();
+      setStatus("");
+      // A refetch re-checks the same view, so the bucket toggles stay as set.
+      if (!refreshOsm)
+        setResultVisibility(initialResultBucketVisibility(selectedDataset));
+      void runDatasetComparison(selectedDataset, matchRadius, { refreshOsm });
+    },
+    [clearComparison, runDatasetComparison, selectedDataset, matchRadius, setStatus, t],
+  );
 
   const toggleResultBucketVisibility = useCallback(
     (id: ResultBucketId, visible: boolean) => {
@@ -215,7 +214,7 @@ export function App() {
               selectedDatasetId={selectedDatasetId}
               onSelectDataset={selectDataset}
               comparisonRunning={comparisonRunning}
-              onCompare={runComparison}
+              onCompare={() => runComparison()}
               onSaveDatasetSource={saveDatasetSource}
               onShareDatasetSource={(definition) => void shareDatasetSource(definition)}
               onRemoveSelectedCustomDataset={removeSelectedCustomDataset}
@@ -245,6 +244,8 @@ export function App() {
                 resultVisibility={resultVisibility}
                 exhaustiveSource={isExhaustiveSource(selectedDataset)}
                 onToggle={toggleResultBucketVisibility}
+                freshness={comparisonFreshness}
+                onRefetchOsm={() => runComparison(true)}
               />
             </div>
           )}

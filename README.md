@@ -298,6 +298,10 @@ tests/
   in `src/map.ts` to a proper vector tile provider to respect the OSM tile
   usage policy.
 - JOSM deep links require JOSM running with Remote Control enabled.
+- The results legend shows when the OSM data was last updated on the Overpass
+  server and when the official data was fetched. Overpass responses are reused
+  for the rest of the session; **Refetch OSM data** asks again, which is how a
+  fix you just made shows up (Overpass usually lags OSM by a minute or two).
 
 ## License
 

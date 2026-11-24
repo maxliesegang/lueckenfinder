@@ -7,8 +7,8 @@ import {
 import { buildQueryPlan } from "./dataset-query";
 import { BROAD_QUERY_FAILED, OFFICIAL_NO_POINTS, OFFICIAL_TRUNCATED } from "./errors";
 import { type BBox, bboxOfPoints, padBbox, pointInBbox, snapBbox } from "./geo";
-import { loadOfficial, type OfficialData } from "./official";
-import { runOverpass } from "./overpass";
+import { loadOfficial, type OfficialData, type OfficialProvenance } from "./official";
+import { type OverpassResult, oldestOsmBase, runOverpass } from "./overpass";
 import type { ConflationResult, Dataset, DatasetPoint } from "./types";
 
 export type ComparisonStage =
@@ -17,10 +17,18 @@ export type ComparisonStage =
   | { type: "broad-match" }
   | { type: "conflate" };
 
+/** How current the two sides of a comparison are. */
+export interface ComparisonFreshness {
+  /** OSM database timestamp of the oldest response used, if known. */
+  osmBase: string | null;
+  official: OfficialProvenance;
+}
+
 export interface ComparisonOutcome {
   result: ConflationResult;
   officialCount: number;
   warnings: string[];
+  freshness: ComparisonFreshness;
 }
 
 /**
@@ -35,7 +43,7 @@ export interface ComparisonOutcome {
  */
 export interface ComparisonResponseCache {
   official: Map<string, OfficialData>;
-  osm: Map<string, DatasetPoint[]>;
+  osm: Map<string, OverpassResult>;
 }
 
 interface ComparisonDependencies {
@@ -48,6 +56,13 @@ export interface ComparisonOptions {
   onStage?: (stage: ComparisonStage) => void;
   dependencies?: ComparisonDependencies;
   cache?: ComparisonResponseCache;
+  /**
+   * Ask Overpass again instead of reusing a cached response, e.g. after the
+   * mapper fixed something. The fresh response replaces the cached one, so
+   * sibling datasets asking the same question see it too. Official data is
+   * kept: it does not change within a session.
+   */
+  refreshOsm?: boolean;
 }
 
 const defaultDependencies: ComparisonDependencies = {
@@ -68,6 +83,7 @@ interface ComparisonRunData {
   osm: DatasetPoint[];
   broadOsm?: DatasetPoint[];
   warnings: string[];
+  freshness: ComparisonFreshness;
 }
 
 export function createComparisonResponseCache(): ComparisonResponseCache {
@@ -88,6 +104,7 @@ export async function compareDataset(
     onStage = () => undefined,
     dependencies = defaultDependencies,
     cache,
+    refreshOsm = false,
   } = options;
 
   const officialKey = officialRequestKey(dataset);
@@ -115,26 +132,33 @@ export async function compareDataset(
     onStage({ type: "osm", officialCount: official.length }),
   );
 
-  let osm = queried;
+  let osm = queried.points;
   let broadOsm: DatasetPoint[] | undefined;
+  const osmBases = [queried.osmBase];
 
   if (plan.isStrictMatch) {
     // One request covered both criteria; split it locally.
-    osm = queried.filter(plan.isStrictMatch);
-    broadOsm = queried;
+    osm = queried.points.filter(plan.isStrictMatch);
+    broadOsm = queried.points;
   } else if (plan.broadQuery) {
     try {
-      broadOsm = await runQuery(plan.broadQuery, bbox, () =>
+      const broad = await runQuery(plan.broadQuery, bbox, () =>
         onStage({ type: "broad-match" }),
       );
+      broadOsm = broad.points;
+      osmBases.push(broad.osmBase);
     } catch (error) {
       if (signal?.aborted) throw error;
       warnings.push(BROAD_QUERY_FAILED);
     }
   }
 
+  const freshness: ComparisonFreshness = {
+    osmBase: oldestOsmBase(osmBases),
+    official: officialData.provenance,
+  };
   return compareRequestData(
-    { official, osm, broadOsm, warnings },
+    { official, osm, broadOsm, warnings, freshness },
     dataset,
     matchRadiusM,
     onStage,
@@ -145,15 +169,15 @@ export async function compareDataset(
     query: string,
     extent: BBox,
     onRequest: () => void,
-  ): Promise<DatasetPoint[]> {
+  ): Promise<OverpassResult> {
     const key = osmRequestKey(query, extent);
-    const hit = cache?.osm.get(key);
+    const hit = refreshOsm ? undefined : cache?.osm.get(key);
     if (hit) return hit;
 
     onRequest();
-    const points = await dependencies.runOverpass(query, extent, { signal });
-    cache?.osm.set(key, points);
-    return points;
+    const response = await dependencies.runOverpass(query, extent, { signal });
+    cache?.osm.set(key, response);
+    return response;
   }
 }
 
@@ -175,6 +199,7 @@ function compareRequestData(
     ),
     officialCount: data.official.length,
     warnings: [...data.warnings],
+    freshness: data.freshness,
   };
 }
 

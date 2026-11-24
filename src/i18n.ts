@@ -74,6 +74,11 @@ const en = {
   "legend.total": "{{count}} features",
   "legend.showAll": "Show all",
   "legend.hideAll": "Hide all",
+  "freshness.osm": "OSM data as of {{time}}",
+  "freshness.official": "Official data fetched {{time}}",
+  "freshness.officialFallback":
+    "Official data: stored copy — the source was unreachable when this site was built",
+  "freshness.refetchOsm": "Refetch OSM data",
   "controls.addSource": "Add source",
   "controls.collapse": "Collapse panel",
   "controls.expand": "Expand panel",
@@ -261,6 +266,11 @@ const de: Record<TranslationKey, string> = {
   "legend.total": "{{count}} Objekte",
   "legend.showAll": "Alle anzeigen",
   "legend.hideAll": "Alle ausblenden",
+  "freshness.osm": "OSM-Stand: {{time}}",
+  "freshness.official": "Amtliche Daten abgerufen: {{time}}",
+  "freshness.officialFallback":
+    "Amtliche Daten: gespeicherte Kopie — die Quelle war beim Erstellen dieser Seite nicht erreichbar",
+  "freshness.refetchOsm": "OSM-Daten neu laden",
   "controls.addSource": "Quelle hinzufügen",
   "controls.collapse": "Panel einklappen",
   "controls.expand": "Panel ausklappen",
@@ -472,6 +482,13 @@ export function formatNumber(
   options?: Intl.NumberFormatOptions,
 ): string {
   return new Intl.NumberFormat(getLanguage(), options).format(value);
+}
+
+export function formatDateTime(iso: string): string {
+  return new Intl.DateTimeFormat(getLanguage(), {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(iso));
 }
 
 export function translateMessage(message: string): string {

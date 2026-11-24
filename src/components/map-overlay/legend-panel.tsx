@@ -1,5 +1,7 @@
 import { KernButton } from "@kern-ux-annex/kern-react-kit";
 import { type CSSProperties, useId, useState } from "react";
+import type { ComparisonFreshness } from "../../comparison";
+import { freshnessLines } from "../../freshness";
 import { useI18n } from "../../hooks/use-i18n";
 import {
   RESULT_BUCKET_IDS,
@@ -16,6 +18,9 @@ interface LegendPanelProps {
   /** False when the official source is not a complete list of its kind. */
   exhaustiveSource: boolean;
   onToggle: (id: ResultBucketId, visible: boolean) => void;
+  freshness: ComparisonFreshness | undefined;
+  /** Re-run the comparison with fresh Overpass responses. */
+  onRefetchOsm: () => void;
 }
 
 /**
@@ -27,6 +32,8 @@ export function LegendPanel({
   resultVisibility,
   exhaustiveSource,
   onToggle,
+  freshness,
+  onRefetchOsm,
 }: LegendPanelProps) {
   const { t, formatNumber } = useI18n();
   const [legendCollapsed, setLegendCollapsed] = useState(false);
@@ -109,6 +116,19 @@ export function LegendPanel({
               label={t("legend.hideAll")}
               disabled={noneVisible}
               onClick={() => setAll(false)}
+            />
+          </div>
+
+          <div className="legend-panel__freshness">
+            {freshness &&
+              freshnessLines(freshness).map((line) => <p key={line}>{line}</p>)}
+            <KernButton
+              type="button"
+              variant="tertiary"
+              icon="autorenew"
+              iconPosition="left"
+              label={t("freshness.refetchOsm")}
+              onClick={onRefetchOsm}
             />
           </div>
         </div>

@@ -31,6 +31,19 @@ class OverpassRequestError extends Error {
   }
 }
 
+/** What one Overpass request returned. */
+export interface OverpassResult {
+  points: DatasetPoint[];
+  /**
+   * When the answering database last applied OSM edits (`osm3s.
+   * timestamp_osm_base`), or null if it did not say. An edit made after this
+   * cannot appear in the result — which is what a mapper re-checking a fix
+   * needs to know. Endpoints lag by different amounts, so a tiled request
+   * reports its oldest tile.
+   */
+  osmBase: string | null;
+}
+
 export interface OverpassOptions {
   signal?: AbortSignal;
   /** Per-endpoint timeout. The Overpass QL server timeout remains 90 seconds. */
@@ -53,7 +66,7 @@ export async function runOverpass(
   queryBody: string,
   bbox: BBox,
   options: OverpassOptions = {},
-): Promise<DatasetPoint[]> {
+): Promise<OverpassResult> {
   validateQuery(queryBody);
   validateBbox(bbox);
 
@@ -118,7 +131,7 @@ async function queryBbox(
   bbox: BBox,
   options: OverpassOptions,
   depth: number,
-): Promise<DatasetPoint[]> {
+): Promise<OverpassResult> {
   try {
     return await fetchOverpassWithFallback(
       buildOverpassQuery(queryBody, bbox),
@@ -133,18 +146,21 @@ async function queryBbox(
       throw error;
     }
 
-    const points: DatasetPoint[] = [];
+    const tiles: OverpassResult[] = [];
     for (const tile of splitBbox(bbox)) {
-      points.push(...(await queryBbox(queryBody, tile, options, depth + 1)));
+      tiles.push(await queryBbox(queryBody, tile, options, depth + 1));
     }
-    return deduplicatePoints(points);
+    return {
+      points: deduplicatePoints(tiles.flatMap((tile) => tile.points)),
+      osmBase: oldestOsmBase(tiles.map((tile) => tile.osmBase)),
+    };
   }
 }
 
 async function fetchOverpassWithFallback(
   ql: string,
   options: OverpassOptions,
-): Promise<DatasetPoint[]> {
+): Promise<OverpassResult> {
   const body = `data=${encodeURIComponent(ql)}`;
   const headers: Record<string, string> = {
     "Content-Type": "application/x-www-form-urlencoded",
@@ -172,7 +188,8 @@ async function fetchOverpassWithFallback(
         });
         const responseError = await parseOverpassResponseError(response);
         if (!responseError) {
-          return parseOverpassResponse(await response.json());
+          const json: unknown = await response.json();
+          return { points: parseOverpassResponse(json), osmBase: parseOsmBase(json) };
         }
         if (responseError.kind === "terminal" || responseError.kind === "query-size") {
           throw responseError;
@@ -335,6 +352,31 @@ function deduplicatePoints(points: DatasetPoint[]): DatasetPoint[] {
     seen.add(key);
     return true;
   });
+}
+
+/**
+ * The database timestamp of a response, if it carries a usable one. Only
+ * informational, so a missing or malformed value degrades to null instead of
+ * failing a response whose elements are fine.
+ */
+export function parseOsmBase(value: unknown): string | null {
+  if (!isRecord(value) || !isRecord(value.osm3s)) return null;
+  const timestamp = value.osm3s.timestamp_osm_base;
+  if (typeof timestamp !== "string" || !Number.isFinite(Date.parse(timestamp))) {
+    return null;
+  }
+  return new Date(timestamp).toISOString();
+}
+
+/** The oldest of several database timestamps; an unknown one is skipped. */
+export function oldestOsmBase(timestamps: readonly (string | null)[]): string | null {
+  const known = timestamps.filter(
+    (timestamp): timestamp is string => timestamp !== null,
+  );
+  if (known.length === 0) return null;
+  return known.reduce((oldest, timestamp) =>
+    Date.parse(timestamp) < Date.parse(oldest) ? timestamp : oldest,
+  );
 }
 
 function overpassErrorDetail(text: string, status: number): string {

@@ -13,6 +13,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { PresetManifest } from "../src/official";
 import {
   detectTruncation,
   formatTruncation,
@@ -22,6 +23,7 @@ import { PRESET_PACKS } from "../src/presets";
 import type { CityPack } from "../src/types";
 import {
   cacheFilePath,
+  cacheManifestPath,
   parseCityFilters,
   selectPacks,
   serializeCacheFile,
@@ -34,7 +36,7 @@ const bestEffort = process.argv.includes("--best-effort");
 const cityFilters = parseCityFilters(process.argv);
 
 type DatasetOutcome =
-  | { status: "refreshed" }
+  | { status: "refreshed"; fetchedAt: string }
   | { status: "cached" }
   | { status: "failed"; message: string };
 
@@ -56,9 +58,19 @@ async function main(): Promise<void> {
   for (const pack of packs) {
     console.log(`\n${pack.city.name} (${pack.datasets.length} datasets)`);
     await mkdir(join(outDir, pack.city.id), { recursive: true });
+    // What the app shows as the official data's age. A fallback copy is
+    // recorded as null — its age is unknown — and a failed dataset not at all.
+    const manifest: PresetManifest = {};
     for (const dataset of pack.datasets) {
-      outcomes.push(await cacheDataset(pack.city.id, dataset));
+      const outcome = await cacheDataset(pack.city.id, dataset);
+      outcomes.push(outcome);
+      if (outcome.status === "refreshed") manifest[dataset.id] = outcome.fetchedAt;
+      if (outcome.status === "cached") manifest[dataset.id] = null;
     }
+    await writeFile(
+      join(outDir, cacheManifestPath(pack.city.id)),
+      `${JSON.stringify(manifest, null, 2)}\n`,
+    );
   }
 
   const count = (status: DatasetOutcome["status"]) =>
@@ -87,6 +99,7 @@ async function main(): Promise<void> {
  */
 async function cacheDataset(cityId: string, dataset: CityPack["datasets"][number]) {
   const outputPath = join(outDir, cacheFilePath(cityId, dataset.id));
+  const fetchedAt = new Date().toISOString();
   try {
     const res = await fetch(dataset.geojsonUrl, {
       signal: AbortSignal.timeout(30_000),
@@ -113,7 +126,7 @@ async function cacheDataset(cityId: string, dataset: CityPack["datasets"][number
     }
 
     console.log(`  OK ${dataset.id}`);
-    return { status: "refreshed" } as const;
+    return { status: "refreshed", fetchedAt } as const;
   } catch (err) {
     const liveError = errorMessage(err);
     try {

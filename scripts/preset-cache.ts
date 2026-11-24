@@ -53,6 +53,16 @@ export function cacheFilePath(cityId: string, datasetId: string): string {
 }
 
 /**
+ * A city's build manifest, relative to public/presets-data/: when each dataset
+ * was fetched (see `PresetManifest` in src/official.ts, whose
+ * `presetManifestUrl` builds the same path). Written on every run and
+ * gitignored, so it reflects the build that served it rather than the commit.
+ */
+export function cacheManifestPath(cityId: string): string {
+  return `${cityId}/manifest.json`;
+}
+
+/**
  * Cache files that no longer belong to any shipped dataset, including whole
  * directories left behind by a city that was removed or renamed. Paths are
  * relative to the cache directory and use "/" on every platform.
