@@ -39,6 +39,7 @@ import { PRESET_PACKS } from "../src/presets";
 import { OSM_TOPICS } from "../src/topics";
 import type { Dataset } from "../src/types";
 import { cacheFilePath, parseCityFilters, selectPacks } from "./preset-cache";
+import { formatTopGaps, probeMetrics, probeSignals } from "./probe-metrics";
 import {
   type AuditFinding,
   auditTopics,
@@ -128,7 +129,9 @@ async function probeShippedDatasets(cityIds: readonly string[]): Promise<void> {
     const truncations = new Map<string, OfficialTruncation>();
     const loadOfficial = loadOfficialFromCache(cacheDir, truncations);
     const rows: string[] = [];
+    const qualityRows: string[] = [];
     const notes: string[] = [];
+    const signals: string[] = [];
 
     for (const dataset of datasetsFromPack(pack)) {
       try {
@@ -163,6 +166,22 @@ async function probeShippedDatasets(cityIds: readonly string[]): Promise<void> {
             onlyInOsm.length,
           ].join(" | "),
         );
+
+        const metrics = probeMetrics(outcome.result);
+        const { claimed, beyondRadius, criteria, none } = metrics.nearest;
+        qualityRows.push(
+          [
+            `\`${dataset.id}\``,
+            datasetMatchRadiusM(dataset),
+            metrics.distantPairs,
+            `${claimed} / ${beyondRadius} / ${criteria} / ${none}`,
+            formatTopGaps(metrics.gaps),
+          ].join(" | "),
+        );
+        for (const signal of probeSignals(dataset, metrics)) {
+          console.warn(`  SIGNAL ${signal.datasetId}: ${signal.message}`);
+          signals.push(`- \`${signal.datasetId}\`: ${signal.message}`);
+        }
       } catch (error) {
         failed += 1;
         const message = errorMessage(error);
@@ -181,6 +200,16 @@ async function probeShippedDatasets(cityIds: readonly string[]): Promise<void> {
         "| dataset | topic | official | matched | needs tags | values differ | missing | only in OSM |",
         "|---|---|---:|---:|---:|---:|---:|---:|",
         ...rows,
+        "",
+        "Why results may be off: pairs flagged as far apart; for each record " +
+          "missing from OSM, whether its nearest OSM object is paired with another " +
+          "record, beyond the radius, within it but outside the criteria, or absent; " +
+          "and the most frequent tag gaps (≠ differing value, + missing tag).",
+        "",
+        "| dataset | radius (m) | distant pairs | nearest: paired / beyond / criteria / none | top gaps |",
+        "|---|---:|---:|---|---|",
+        ...qualityRows,
+        ...(signals.length > 0 ? ["", "**Signals**", "", ...signals] : []),
         ...(notes.length > 0 ? ["", "**Notes**", "", ...notes] : []),
       ].join("\n"),
     );
