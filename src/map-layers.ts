@@ -21,9 +21,7 @@ export type PairBucketId = (typeof PAIR_BUCKET_IDS)[number];
 
 /** Popup target of the hollow marker drawn at a pair's OSM end. */
 export type PairOsmTargetId =
-  | "matched-osm"
-  | "needs-tagging-osm"
-  | "value-conflicts-osm";
+  "matched-osm" | "needs-tagging-osm" | "value-conflicts-osm";
 
 export type MapPopupTargetId = ResultBucketId | PairOsmTargetId;
 

@@ -40,8 +40,7 @@ export interface OfficialTruncation {
  *   - unknown:  a build-time copy with no manifest, as in a local dev checkout
  */
 export type OfficialProvenance =
-  | { kind: "live" | "build"; fetchedAt: string }
-  | { kind: "fallback" | "unknown" };
+  { kind: "live" | "build"; fetchedAt: string } | { kind: "fallback" | "unknown" };
 
 export interface OfficialData {
   points: DatasetPoint[];

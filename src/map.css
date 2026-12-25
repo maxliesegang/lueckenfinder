@@ -284,6 +284,11 @@
   text-transform: uppercase;
 }
 
+.detail-heading:focus-visible {
+  outline: 3px solid var(--app-focus);
+  outline-offset: -3px;
+}
+
 .detail-card[open] > .detail-heading {
   border-bottom: 1px solid var(--app-border);
   background: var(--app-panel-soft);
@@ -306,11 +311,6 @@
 
 .detail-card[open] > .detail-heading::after {
   content: "-";
-}
-
-.detail-heading:focus-visible {
-  outline: 3px solid var(--app-focus);
-  outline-offset: -3px;
 }
 
 .detail-ref {
