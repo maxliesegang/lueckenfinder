@@ -10,11 +10,9 @@ import type { DatasetDefinition } from "../types";
 import "./dataset-source-form.css";
 
 interface DatasetSourceFormProps {
-  open: boolean;
   /** Returns true when the dataset was saved, so the form can reset. */
   onSaveDefinition: (definition: DatasetDefinition) => boolean;
   onShareDefinition: (definition: DatasetDefinition) => void;
-  onCancel: () => void;
 }
 
 type TestState =
@@ -24,10 +22,8 @@ type TestState =
   | { status: "error"; message: string };
 
 export function DatasetSourceForm({
-  open,
   onSaveDefinition,
   onShareDefinition,
-  onCancel,
 }: DatasetSourceFormProps) {
   const { t } = useI18n();
   const formRef = useRef<HTMLFormElement>(null);
@@ -39,12 +35,6 @@ export function DatasetSourceForm({
   const overpassQueryInputRef = useRef<HTMLTextAreaElement>(null);
   const testRun = useRef<AbortController | undefined>(undefined);
   const [test, setTest] = useState<TestState>({ status: "idle" });
-
-  useEffect(() => {
-    if (!open) return;
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    labelInputRef.current?.focus();
-  }, [open]);
 
   useEffect(() => () => testRun.current?.abort(), []);
 
@@ -160,23 +150,9 @@ export function DatasetSourceForm({
     }
   }
 
-  function handleCancel() {
-    testRun.current?.abort();
-    formRef.current?.reset();
-    setTest({ status: "idle" });
-    onCancel();
-  }
-
   return (
-    <form
-      className="dataset-source-form"
-      ref={formRef}
-      hidden={!open}
-      onSubmit={handleSubmit}
-    >
-      <div className="form-header">
-        <span className="section-label">{t("sourceForm.heading")}</span>
-      </div>
+    <form className="dataset-source-form" ref={formRef} onSubmit={handleSubmit}>
+      <h2>{t("sourceForm.heading")}</h2>
 
       <div className="kern-form-input dataset-source-form__field">
         <label className="kern-label" htmlFor="f-label">
@@ -298,13 +274,7 @@ export function DatasetSourceForm({
       )}
 
       <div className="dataset-source-form__actions">
-        <KernButton
-          type="submit"
-          variant="primary"
-          icon="check"
-          iconPosition="left"
-          block
-        >
+        <KernButton type="submit" variant="primary" icon="check" iconPosition="left">
           {t("actions.save")}
         </KernButton>
         <div className="dataset-source-form__actions-row">
@@ -326,9 +296,6 @@ export function DatasetSourceForm({
             onClick={handleShare}
           >
             {t("actions.copyShareLink")}
-          </KernButton>
-          <KernButton type="button" variant="tertiary" onClick={handleCancel}>
-            {t("actions.cancel")}
           </KernButton>
         </div>
       </div>

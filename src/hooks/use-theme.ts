@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   applyThemePreference,
   getThemePreference,
+  type ResolvedTheme,
+  resolveThemePreference,
   saveThemePreference,
   subscribeToSystemThemeChange,
   type ThemePreference,
@@ -10,25 +12,25 @@ import {
 export interface ThemeSettings {
   themePreference: ThemePreference;
   setThemePreference: (preference: ThemePreference) => void;
+  /** What the preference currently comes down to; the map needs to know. */
+  theme: ResolvedTheme;
 }
 
 export function useTheme(): ThemeSettings {
-  const [themePreference, setThemePreferenceState] =
+  const [themePreference, setThemePreference] =
     useState<ThemePreference>(getThemePreference);
-
-  const setThemePreference = useCallback(
-    (preference: ThemePreference) => setThemePreferenceState(preference),
-    [],
+  const [theme, setTheme] = useState<ResolvedTheme>(() =>
+    resolveThemePreference(themePreference),
   );
 
   useEffect(() => {
     saveThemePreference(themePreference);
-    applyThemePreference(themePreference);
+    setTheme(applyThemePreference(themePreference));
     if (themePreference !== "system") return undefined;
     return subscribeToSystemThemeChange(() => {
-      applyThemePreference("system");
+      setTheme(applyThemePreference("system"));
     });
   }, [themePreference]);
 
-  return { themePreference, setThemePreference };
+  return { themePreference, setThemePreference, theme };
 }

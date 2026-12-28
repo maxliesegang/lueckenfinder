@@ -8,6 +8,7 @@ import {
 import { parseDatasetDefinition } from "./dataset-definition";
 import { DATASET_INVALID } from "./errors";
 import { PRESET_DATASET_IDS, PRESET_DATASETS } from "./presets";
+import { routeUrl } from "./route";
 import { replaceStoredPayload, type StoredList } from "./stored-list";
 import type { Dataset, DatasetDefinition } from "./types";
 import { isRecord } from "./validation";
@@ -83,7 +84,14 @@ export function removeCustomDataset(datasetId: string): void {
 
 export function encodeShareLink(definitionInput: DatasetDefinition): string {
   const definition = parseCustomDefinition(definitionInput);
-  const url = new URL(window.location.href);
+  // The link opens the shared dataset itself, whatever page it was made on.
+  const url = new URL(
+    routeUrl(window.location.href, {
+      page: "dataset",
+      datasetId: definition.id,
+      view: "map",
+    }),
+  );
   url.hash = `d=${encodeSharePayload(definition)}`;
   return url.toString();
 }
@@ -106,20 +114,6 @@ export function allDatasets(): Dataset[] {
       ? [sharedDataset]
       : [];
   return [...PRESET_DATASETS, ...customDatasets, ...sharedDatasets];
-}
-
-export function filterAndSortDatasets(
-  datasets: Dataset[],
-  searchQuery: string,
-  locale: string,
-): Dataset[] {
-  const needle = searchQuery.trim().toLocaleLowerCase(locale);
-  return [...datasets]
-    .filter(
-      (dataset) =>
-        needle.length === 0 || dataset.label.toLocaleLowerCase(locale).includes(needle),
-    )
-    .sort((a, b) => a.label.localeCompare(b.label, locale));
 }
 
 /**

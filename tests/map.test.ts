@@ -1,169 +1,119 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clearResult, renderResult } from "../src/map";
-import type { ConflationResult, Dataset, DatasetPoint, PointMatch } from "../src/types";
+import { buildFindings } from "../src/findings";
+import {
+  fitFindings,
+  initializeMap,
+  renderFindings,
+  renderSelection,
+} from "../src/map";
+import { official, osm, pair, result } from "./fixtures";
 
-const dataset: Dataset = {
-  id: "test",
-  label: "Test",
-  source: "custom",
-  geojsonUrl: "https://example.com/data.geojson",
-  overpassQuery: 'node["amenity"="bench"]({{bbox}});',
-  attribution: "Test",
-  tagMapping: { fixed: { amenity: "bench" } },
-};
+const findings = buildFindings(
+  result({
+    missingInOsm: [{ official: official(49, { name: "Rathaus" }), nearest: null }],
+    matched: [pair(official(49.1), osm(1, 49.2))],
+    onlyInOsm: [osm(2, 55)],
+  }),
+);
 
-test("a second render applies while previous GeoJSON updates are loading", () => {
+test("rendering replaces what the map showed before", () => {
   const map = new FakeMap();
-  installDocument();
+  initializeMap(map.asMap(), "light", { onSelect: () => {}, describe: () => null });
 
-  renderResult(map.asMap(), result(point(8, 49)), dataset);
-  assert.equal(map.sourceData("src-missingInOsm"), undefined);
+  renderFindings(map.asMap(), findings);
+  renderSelection(map.asMap(), findings[0]);
+  assert.equal(map.featureCount("src-findings"), 3);
+  assert.equal(map.featureCount("src-osm-ends"), 1);
+  assert.equal(map.featureCount("src-pair-lines"), 1);
+  assert.equal(map.featureCount("src-selection"), 1);
 
-  map.fire("load");
-  assert.deepEqual(firstCoordinates(map.sourceData("src-missingInOsm")), [8, 49]);
-
-  map.styleLoaded = false;
-  renderResult(map.asMap(), result(point(8.1, 49.1)), dataset);
-
-  assert.deepEqual(firstCoordinates(map.sourceData("src-missingInOsm")), [8.1, 49.1]);
+  renderFindings(map.asMap(), []);
+  renderSelection(map.asMap(), undefined);
+  for (const id of map.sources.keys()) assert.equal(map.featureCount(id), 0);
 });
 
-test("clearing a result empties point and companion line sources", () => {
+test("a click picks the closest marker, or clears the selection", () => {
   const map = new FakeMap();
-  map.styleLoaded = true;
-  installDocument();
-
-  renderResult(map.asMap(), populatedResult(), dataset);
-  assert.equal(featureCount(map.sourceData("src-missingInOsm")), 1);
-  assert.equal(featureCount(map.sourceData("src-match-lines")), 1);
-  assert.equal(featureCount(map.sourceData("src-needs-tagging-lines")), 1);
-  assert.equal(featureCount(map.sourceData("src-valueConflicts")), 1);
-  assert.equal(featureCount(map.sourceData("src-value-conflicts-osm")), 1);
-  assert.equal(featureCount(map.sourceData("src-value-conflicts-lines")), 1);
-
-  clearResult(map.asMap());
-
-  assert.equal(featureCount(map.sourceData("src-missingInOsm")), 0);
-  assert.equal(featureCount(map.sourceData("src-match-lines")), 0);
-  assert.equal(featureCount(map.sourceData("src-needs-tagging-lines")), 0);
-  assert.equal(featureCount(map.sourceData("src-value-conflicts-lines")), 0);
-});
-
-function point(lon: number, lat: number): DatasetPoint {
-  return { lon, lat, props: {} };
-}
-
-function result(missing: DatasetPoint): ConflationResult {
-  return {
-    matched: [],
-    missingInOsm: [{ official: missing, nearest: null }],
-    onlyInOsm: [],
-    needsTagging: [],
-    valueConflicts: [],
-  };
-}
-
-function populatedResult(): ConflationResult {
-  return {
-    matched: [match(point(8, 49), point(8.001, 49.001))],
-    missingInOsm: [{ official: point(8.1, 49.1), nearest: null }],
-    onlyInOsm: [point(8.2, 49.2)],
-    needsTagging: [
-      match(point(8.3, 49.3), point(8.301, 49.301), [
-        { key: "amenity", expected: "bench" },
-      ]),
-    ],
-    valueConflicts: [
-      match(point(8.4, 49.4), point(8.401, 49.401), [
-        { key: "capacity", expected: "20", osmValue: "10" },
-      ]),
-    ],
-  };
-}
-
-function match(
-  official: DatasetPoint,
-  osm: DatasetPoint,
-  attributeGaps: PointMatch["attributeGaps"] = [],
-): PointMatch {
-  return { official, osm, distanceM: 1, distant: false, attributeGaps };
-}
-
-function firstCoordinates(data: unknown): unknown {
-  const collection = data as GeoJSON.FeatureCollection;
-  return (collection.features[0]?.geometry as GeoJSON.Point | undefined)?.coordinates;
-}
-
-function featureCount(data: unknown): number {
-  return (data as GeoJSON.FeatureCollection | undefined)?.features.length ?? 0;
-}
-
-function installDocument(): void {
-  Object.defineProperty(globalThis, "document", {
-    configurable: true,
-    value: {
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    },
+  const picked: (string | null)[] = [];
+  initializeMap(map.asMap(), "light", {
+    onSelect: (id) => picked.push(id),
+    describe: () => null,
   });
-}
+  const marker = (id: string, x: number, y: number) => ({
+    geometry: { type: "Point", coordinates: [x, y] },
+    properties: { id },
+  });
+
+  map.rendered = [marker("far", 108, 100), marker("near", 101, 100)];
+  map.fire("click", { point: { x: 100, y: 100 } });
+  map.rendered = [];
+  map.fire("click", { point: { x: 100, y: 100 } });
+  assert.deepEqual(picked, ["near", null]);
+});
+
+test("OSM-only outliers do not decide the initial extent", () => {
+  const map = new FakeMap();
+  fitFindings(map.asMap(), findings);
+  assert.equal(map.fittedNorth, 49.1);
+});
+
+type Handler = (event: unknown) => void;
 
 class FakeMap {
-  styleLoaded = false;
-  private readonly eventHandlers = new Map<string, Array<() => void>>();
-  private readonly sources = new Map<string, FakeSource>();
-  private readonly layers = new Set<string>();
+  readonly sources = new Map<string, { data: GeoJSON.FeatureCollection }>();
+  rendered: unknown[] = [];
+  fittedNorth: number | undefined;
+  private readonly handlers = new Map<string, Handler>();
 
-  asMap(): Parameters<typeof renderResult>[0] {
-    return this as unknown as Parameters<typeof renderResult>[0];
+  asMap(): Parameters<typeof renderFindings>[0] {
+    return this as unknown as Parameters<typeof renderFindings>[0];
   }
 
-  isStyleLoaded(): boolean {
-    return this.styleLoaded;
+  featureCount(id: string): number | undefined {
+    return this.sources.get(id)?.data.features.length;
   }
 
-  once(event: string, handler: () => void): void {
-    this.eventHandlers.set(event, [...(this.eventHandlers.get(event) ?? []), handler]);
+  fire(event: string, payload: unknown): void {
+    this.handlers.get(event)?.(payload);
   }
 
-  on(): void {}
-
-  fire(event: string): void {
-    const handlers = this.eventHandlers.get(event) ?? [];
-    this.eventHandlers.delete(event);
-    for (const handler of handlers) handler();
+  on(event: string, handler: Handler): void {
+    this.handlers.set(event, handler);
   }
 
-  getSource(id: string): FakeSource | undefined {
-    return this.sources.get(id);
+  addSource(id: string, { data }: { data: GeoJSON.FeatureCollection }): void {
+    this.sources.set(id, { data });
   }
 
-  addSource(id: string): void {
-    this.sources.set(id, new FakeSource());
+  getSource(id: string) {
+    const source = this.sources.get(id);
+    return (
+      source && {
+        setData: (data: GeoJSON.FeatureCollection) => {
+          source.data = data;
+        },
+      }
+    );
   }
 
-  getLayer(id: string): object | undefined {
-    return this.layers.has(id) ? {} : undefined;
+  addLayer(): void {}
+
+  setPaintProperty(): void {}
+
+  queryRenderedFeatures(): unknown[] {
+    return this.rendered;
   }
 
-  addLayer(layer: { id: string }): void {
-    this.layers.add(layer.id);
+  project([x, y]: [number, number]): { x: number; y: number } {
+    return { x, y };
   }
 
-  setLayoutProperty(): void {}
-
-  fitBounds(): void {}
-
-  sourceData(id: string): unknown {
-    return this.sources.get(id)?.data;
+  getContainer() {
+    return { clientWidth: 800, clientHeight: 600 };
   }
-}
 
-class FakeSource {
-  data: unknown;
-
-  setData(data: unknown): void {
-    this.data = data;
+  fitBounds(bounds: { getNorth: () => number }): void {
+    this.fittedNorth = bounds.getNorth();
   }
 }

@@ -1,47 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export interface Status {
-  message: string;
-  loading: boolean;
-}
-
 export interface StatusController {
-  status: Status;
-  setStatus: (message: string, loading?: boolean) => void;
-  /** Show a message, then clear it after `ms` milliseconds. */
-  setStatusTimed: (message: string, ms?: number) => void;
+  message: string;
+  /** Show a message for a while; the next one replaces it. */
+  notify: (message: string, durationMs?: number) => void;
 }
-
-const EMPTY: Status = { message: "", loading: false };
 
 export function useStatus(): StatusController {
-  const [status, setStatusState] = useState<Status>(EMPTY);
+  const [message, setMessage] = useState("");
   const timer = useRef<number | undefined>(undefined);
 
-  const clearTimer = useCallback(() => {
-    if (timer.current !== undefined) {
-      window.clearTimeout(timer.current);
-      timer.current = undefined;
-    }
+  const notify = useCallback((next: string, durationMs = 5_000) => {
+    window.clearTimeout(timer.current);
+    setMessage(next);
+    timer.current = window.setTimeout(() => setMessage(""), durationMs);
   }, []);
 
-  const setStatus = useCallback(
-    (message: string, loading = false) => {
-      clearTimer();
-      setStatusState({ message, loading });
-    },
-    [clearTimer],
-  );
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const setStatusTimed = useCallback(
-    (message: string, ms = 3_000) => {
-      setStatus(message);
-      timer.current = window.setTimeout(() => setStatusState(EMPTY), ms);
-    },
-    [setStatus],
-  );
-
-  useEffect(() => clearTimer, [clearTimer]);
-
-  return { status, setStatus, setStatusTimed };
+  return { message, notify };
 }

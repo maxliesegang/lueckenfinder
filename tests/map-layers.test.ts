@@ -1,89 +1,67 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { buildFindings } from "../src/findings";
 import {
-  layerIdsForVisibilityTarget,
-  pointMatchesToLineFeatureCollection,
-  pointsToFeatureCollection,
-  RESULT_BUCKET_LAYER_REGISTRY,
+  findingFeatures,
+  osmEndFeatures,
+  overlayLayers,
+  pairLineFeatures,
+  selectionFeatures,
 } from "../src/map-layers";
-import type { DatasetPoint, PointMatch } from "../src/types";
+import { RESULT_BUCKET_IDS, RESULT_BUCKETS } from "../src/result-buckets";
+import { official, osm, pair, result } from "./fixtures";
 
-test("bucket visibility includes each descriptor's companion layers", () => {
-  assert.deepEqual(layerIdsForVisibilityTarget("onlyInOsm"), ["lyr-onlyInOsm"]);
-  assert.deepEqual(layerIdsForVisibilityTarget("missingInOsm"), ["lyr-missingInOsm"]);
-  assert.deepEqual(layerIdsForVisibilityTarget("matched"), [
-    "lyr-matched",
-    "lyr-matched-osm",
-    "lyr-match-lines",
-  ]);
-  assert.deepEqual(layerIdsForVisibilityTarget("needsTagging"), [
-    "lyr-needsTagging",
-    "lyr-needs-tagging-osm",
-    "lyr-needs-tagging-lines",
-  ]);
-  assert.deepEqual(layerIdsForVisibilityTarget("valueConflicts"), [
-    "lyr-valueConflicts",
-    "lyr-value-conflicts-osm",
-    "lyr-value-conflicts-lines",
-  ]);
-  assert.deepEqual(layerIdsForVisibilityTarget("custom"), ["lyr-custom"]);
+const [missing, matched, onlyInOsm] = buildFindings(
+  result({
+    missingInOsm: [
+      {
+        official: official(49),
+        nearest: { osm: osm(9, 49.01), distanceM: 40, reason: "claimed" },
+      },
+    ],
+    matched: [pair(official(49.1), osm(1, 49.2))],
+    onlyInOsm: [osm(2, 49.3)],
+  }),
+);
+const findings = [missing, matched, onlyInOsm];
 
-  for (const [bucketId, descriptor] of Object.entries(RESULT_BUCKET_LAYER_REGISTRY)) {
-    assert.equal(descriptor.primary.visibilityBucket, bucketId);
-    for (const companion of descriptor.companions) {
-      assert.equal(companion.visibilityBucket, bucketId);
+test("every finding is a marker that knows its id and bucket", () => {
+  const { features } = findingFeatures(findings);
+  assert.deepEqual(
+    features.map(({ properties }) => [properties?.id, properties?.bucket]),
+    findings.map(({ id, bucket }) => [id, bucket]),
+  );
+  // Open findings are drawn over settled ones.
+  assert.ok(features[0].properties?.order > features[1].properties?.order);
+});
+
+test("only pairs get an OSM end and a connecting line", () => {
+  const [end, ...others] = osmEndFeatures(findings).features;
+  assert.equal(others.length, 0);
+  assert.equal(end.properties?.id, matched.id);
+  assert.deepEqual(pairLineFeatures(findings).features[0].geometry, {
+    type: "LineString",
+    coordinates: [
+      [8.4, 49.1],
+      [8.4, 49.2],
+    ],
+  });
+});
+
+test("a selection includes the object the finding is compared to", () => {
+  const kinds = (finding: (typeof findings)[number] | undefined) =>
+    selectionFeatures(finding).features.map(({ geometry }) => geometry.type);
+  assert.deepEqual(kinds(missing), ["Point", "Point", "LineString"]);
+  assert.deepEqual(kinds(matched), ["Point", "Point", "LineString"]);
+  assert.deepEqual(kinds(onlyInOsm), ["Point"]);
+  assert.deepEqual(kinds(undefined), []);
+});
+
+test("both themes colour every bucket", () => {
+  for (const theme of ["light", "dark"] as const) {
+    const paint = JSON.stringify(overlayLayers(theme));
+    for (const id of RESULT_BUCKET_IDS) {
+      assert.ok(paint.includes(`"${id}","${RESULT_BUCKETS[id].color[theme]}"`));
     }
   }
-});
-
-test("points convert to indexed GeoJSON features for the render version", () => {
-  const points: DatasetPoint[] = [
-    { lon: 8, lat: 49, props: { name: "First" } },
-    { lon: 8.1, lat: 49.1, props: { name: "Second" } },
-  ];
-
-  assert.deepEqual(pointsToFeatureCollection(points, 7), {
-    type: "FeatureCollection",
-    features: [
-      {
-        type: "Feature",
-        id: 0,
-        geometry: { type: "Point", coordinates: [8, 49] },
-        properties: { idx: 0, renderVersion: 7 },
-      },
-      {
-        type: "Feature",
-        id: 1,
-        geometry: { type: "Point", coordinates: [8.1, 49.1] },
-        properties: { idx: 1, renderVersion: 7 },
-      },
-    ],
-  });
-});
-
-test("matched pairs convert to connecting GeoJSON lines", () => {
-  const pair: PointMatch = {
-    official: { lon: 8, lat: 49, props: {} },
-    osm: { lon: 8.01, lat: 49.01, props: {}, osmRef: "node/1" },
-    distant: false,
-    distanceM: 10,
-    attributeGaps: [],
-  };
-
-  assert.deepEqual(pointMatchesToLineFeatureCollection([pair]), {
-    type: "FeatureCollection",
-    features: [
-      {
-        type: "Feature",
-        geometry: {
-          type: "LineString",
-          coordinates: [
-            [8, 49],
-            [8.01, 49.01],
-          ],
-        },
-        properties: {},
-      },
-    ],
-  });
 });

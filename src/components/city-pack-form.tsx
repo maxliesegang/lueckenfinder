@@ -34,11 +34,7 @@ export function CityPackForm({ packLibrary }: CityPackFormProps) {
 
   return (
     <section className="city-pack-form" aria-labelledby={`${fieldId}-heading`}>
-      <div className="form-header">
-        <span className="section-label" id={`${fieldId}-heading`}>
-          {t("pack.heading")}
-        </span>
-      </div>
+      <h2 id={`${fieldId}-heading`}>{t("pack.heading")}</h2>
       <p className="city-pack-form__explainer">{t("pack.explainer")}</p>
 
       <form className="city-pack-form__row" onSubmit={handleSubmit}>
@@ -71,9 +67,7 @@ export function CityPackForm({ packLibrary }: CityPackFormProps) {
 
       {(sessionPack || importedPacks.length > 0) && (
         <>
-          <span className="section-label" id={`${fieldId}-list`}>
-            {t("pack.importedHeading")}
-          </span>
+          <h3 id={`${fieldId}-list`}>{t("pack.importedHeading")}</h3>
           <ul className="city-pack-form__list" aria-labelledby={`${fieldId}-list`}>
             {sessionPack && (
               <PackRow
@@ -127,9 +121,7 @@ function PackRow({
     <li className="city-pack-form__item">
       <span className="city-pack-form__name">
         {name}
-        {badge && (
-          <span className="kern-badge kern-badge--info dataset-badge">{badge}</span>
-        )}
+        {badge && <span className="dataset-badge">{badge}</span>}
       </span>
       {children}
     </li>

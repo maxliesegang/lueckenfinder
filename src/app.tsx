@@ -1,273 +1,241 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ControlPanel } from "./components/map-overlay/control-panel";
-import { LegendPanel } from "./components/map-overlay/legend-panel";
-import { StatusToast } from "./components/map-overlay/status-toast";
-import { Toolbar } from "./components/map-overlay/toolbar";
-import { MapView } from "./components/map-view";
-import { isValidMatchRadiusM } from "./constraints";
-import { encodeShareLink } from "./datasets";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { readRequestedCityId } from "./city-selection";
+import { AppHeader } from "./components/app-header";
+import { DatasetPage } from "./components/dataset-page";
+import { HelpPage } from "./components/help-page";
+import { OverviewPage } from "./components/overview-page";
+import { PageLink } from "./components/page-link";
+import { SettingsDialog } from "./components/settings-dialog";
+import { SourcesPage } from "./components/sources-page";
+import { StatusToast } from "./components/status-toast";
+import { decodeShareLink, encodeShareLink } from "./datasets";
 import { friendlyError } from "./error-message";
 import { CLIPBOARD_UNAVAILABLE } from "./errors";
+import { useChecks } from "./hooks/use-checks";
 import { useCitySelection } from "./hooks/use-city-selection";
-import { useComparison } from "./hooks/use-comparison";
-import { useDatasetSelection } from "./hooks/use-dataset-selection";
 import { useDatasets } from "./hooks/use-datasets";
 import { useI18n } from "./hooks/use-i18n";
 import { usePackLibrary } from "./hooks/use-pack-library";
+import { useRoute } from "./hooks/use-route";
 import { useStatus } from "./hooks/use-status";
 import { useTheme } from "./hooks/use-theme";
 import { buildCatalog, type PackLibrary } from "./packs";
-import {
-  createResultBucketVisibility,
-  initialResultBucketVisibility,
-  isExhaustiveSource,
-  type ResultBucketId,
-  type ResultBucketVisibility,
-} from "./result-buckets";
-import type { CityPack, DatasetDefinition } from "./types";
+import { parseRoute, type Route } from "./route";
+import type { CityPack, Dataset, DatasetDefinition } from "./types";
+
+/** A share link made before datasets had their own page opens the dataset too. */
+function initialRoute(): Route {
+  const route = parseRoute(window.location.href);
+  const shared = route.page === "overview" ? decodeShareLink() : null;
+  return shared ? { page: "dataset", datasetId: shared.id, view: "map" } : route;
+}
 
 export function App() {
-  const { t, language, setLanguage } = useI18n();
-  const { themePreference, setThemePreference } = useTheme();
+  const { t, language } = useI18n();
+  const { themePreference, setThemePreference, theme } = useTheme();
   const {
     datasets: storedDatasets,
     addCustomDataset,
     removeCustomDataset,
   } = useDatasets();
-  const status = useStatus();
-  const { setStatus, setStatusTimed } = status;
+  const { message, notify } = useStatus();
+  const { route, navigate } = useRoute(initialRoute);
 
   const reportError = useCallback(
     (error: unknown) => {
-      setStatus(t("status.error", { message: friendlyError(error) }));
+      notify(t("status.error", { message: friendlyError(error) }), 10_000);
     },
-    [setStatus, t],
+    [notify, t],
   );
 
   const packLibrary = usePackLibrary(reportError);
-
   const { cities, datasets } = useMemo(
     () => buildCatalog(storedDatasets, packLibrary.activePacks),
     [storedDatasets, packLibrary.activePacks],
   );
   const { selectedCity, cityDatasets, selectCity } = useCitySelection(datasets, cities);
-  const comparison = useComparison(status);
-  const {
-    result: comparisonResult,
-    freshness: comparisonFreshness,
-    running: comparisonRunning,
-    run: runDatasetComparison,
-    clear: clearComparison,
-  } = comparison;
+  const checks = useChecks(cities);
 
-  const [resultVisibility, setResultVisibility] = useState<ResultBucketVisibility>(
-    createResultBucketVisibility,
-  );
+  const dataset =
+    route.page === "dataset"
+      ? datasets.find((entry) => entry.id === route.datasetId)
+      : undefined;
+
+  // A link may name a dataset of another city than the one last looked at.
+  const datasetCityId = dataset?.cityId;
+  useEffect(() => {
+    if (datasetCityId) selectCity(datasetCityId);
+  }, [datasetCityId, selectCity]);
 
   useEffect(() => {
+    const onPopState = () => {
+      const cityId = readRequestedCityId();
+      if (cityId) selectCity(cityId);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [selectCity]);
+
+  const pageTitle =
+    route.page === "sources" || route.page === "help"
+      ? t(`nav.${route.page}`)
+      : dataset?.label;
+  useEffect(() => {
     document.documentElement.lang = language;
-    document.title = t("app.title");
-  }, [language, t]);
+    document.title = pageTitle ? `${pageTitle} – Lückenfinder` : t("app.title");
+  }, [language, pageTitle, t]);
 
-  const resetSelectionState = useCallback(() => {
-    clearComparison();
-    setResultVisibility(createResultBucketVisibility());
-    setStatus("");
-  }, [clearComparison, setStatus]);
+  // A new page starts at its top, for scrolling and for screen readers alike.
+  const mainRef = useRef<HTMLElement>(null);
+  const pageKey = route.page === "dataset" ? route.datasetId : route.page;
+  const shownPage = useRef(pageKey);
+  useEffect(() => {
+    if (shownPage.current === pageKey) return;
+    shownPage.current = pageKey;
+    mainRef.current?.scrollTo(0, 0);
+    mainRef.current?.focus();
+  }, [pageKey]);
 
-  const {
-    selectedDataset,
-    selectedDatasetId,
-    matchRadius,
-    setMatchRadius,
-    selectDataset,
-    selectDatasetEntry,
-    selectFirstAvailableDataset,
-  } = useDatasetSelection(cityDatasets, resetSelectionState);
-
-  const runComparison = useCallback(
-    (refreshOsm = false) => {
-      if (!selectedDataset) return;
-      if (!isValidMatchRadiusM(matchRadius)) {
-        setStatus(t("status.error", { message: t("error.matchRadius") }));
-        return;
-      }
-      clearComparison();
-      setStatus("");
-      // A refetch re-checks the same view, so the bucket toggles stay as set.
-      if (!refreshOsm) {
-        setResultVisibility(initialResultBucketVisibility(selectedDataset));
-      }
-      // Only a dataset that belongs to a city is clipped to it; a custom
-      // dataset is shown in every city and may lie in none of them.
-      const boundaryRelationId = cities.find(
-        (city) => city.id === selectedDataset.cityId,
-      )?.osmRelationId;
-      void runDatasetComparison(selectedDataset, matchRadius, {
-        refreshOsm,
-        boundaryRelationId,
-      });
-    },
-    [
-      cities,
-      clearComparison,
-      runDatasetComparison,
-      selectedDataset,
-      matchRadius,
-      setStatus,
-      t,
-    ],
-  );
-
-  const toggleResultBucketVisibility = useCallback(
-    (id: ResultBucketId, visible: boolean) => {
-      setResultVisibility((prev) => ({ ...prev, [id]: visible }));
-    },
-    [],
-  );
-
-  const saveDatasetSource = useCallback(
-    (definition: DatasetDefinition) => {
+  const copyText = useCallback(
+    async (text: string, confirmation: string) => {
       try {
-        const savedDataset = addCustomDataset(definition);
-        selectDatasetEntry(savedDataset);
-        return true;
-      } catch (error) {
-        reportError(error);
-        return false;
-      }
-    },
-    [addCustomDataset, reportError, selectDatasetEntry],
-  );
-
-  const shareDatasetSource = useCallback(
-    async (definition: DatasetDefinition) => {
-      try {
-        if (!navigator.clipboard) {
-          throw new Error(CLIPBOARD_UNAVAILABLE);
-        }
-        await navigator.clipboard.writeText(encodeShareLink(definition));
-        setStatusTimed(t("status.shareCopied"));
+        if (!navigator.clipboard) throw new Error(CLIPBOARD_UNAVAILABLE);
+        await navigator.clipboard.writeText(text);
+        notify(confirmation);
       } catch (error) {
         reportError(error);
       }
     },
-    [reportError, setStatusTimed, t],
+    [notify, reportError],
   );
 
-  const removeSelectedCustomDataset = useCallback(() => {
-    if (selectedDataset?.source !== "custom") return;
-    removeCustomDataset(selectedDataset.id);
-    selectFirstAvailableDataset(selectedDataset.id);
-  }, [removeCustomDataset, selectFirstAvailableDataset, selectedDataset]);
+  /** A custom dataset travels inside its link; every other one has an address. */
+  function shareDataset(entry: Dataset) {
+    if (entry.source === "custom") shareDefinition(entry);
+    else void copyText(window.location.href, t("status.shareCopied"));
+  }
 
-  // Adding a city switches to it: the user just asked for that place, and
-  // landing on the old city with an unexplained new entry reads as a no-op.
-  const handlePackAdded = useCallback(
-    (pack: CityPack) => {
-      selectCity(pack.city.id);
-      setStatusTimed(
-        t("pack.imported", { city: pack.city.name, count: pack.datasets.length }),
-      );
-    },
-    [selectCity, setStatusTimed, t],
-  );
+  function shareDefinition(definition: DatasetDefinition) {
+    try {
+      void copyText(encodeShareLink(definition), t("status.shareCopied"));
+    } catch (error) {
+      reportError(error);
+    }
+  }
+
+  function saveDefinition(definition: DatasetDefinition): boolean {
+    try {
+      const saved = addCustomDataset(definition);
+      navigate({ page: "dataset", datasetId: saved.id, view: "map" });
+      return true;
+    } catch (error) {
+      reportError(error);
+      return false;
+    }
+  }
+
+  function removeDataset(entry: Dataset) {
+    if (window.confirm(t("sources.confirmRemove", { label: entry.label }))) {
+      removeCustomDataset(entry.id);
+    }
+  }
+
+  // Adding a city leads to it: that is the place the user just asked for.
+  function showAddedPack(pack: CityPack) {
+    selectCity(pack.city.id);
+    navigate({ page: "overview" });
+    notify(t("pack.imported", { city: pack.city.name, count: pack.datasets.length }));
+  }
 
   /** The pack library the UI sees: storage actions plus their status reporting. */
-  const reportingPackLibrary = useMemo<PackLibrary>(
-    () => ({
-      ...packLibrary,
-      importPack: async (url) => {
-        try {
-          const pack = await packLibrary.importPack(url);
-          handlePackAdded(pack);
-          return pack;
-        } catch (error) {
-          reportError(error);
-          throw error;
-        }
-      },
-      saveSessionPack: () => {
-        const pack = packLibrary.sessionPack;
-        if (!pack) return;
-        try {
-          packLibrary.saveSessionPack();
-          handlePackAdded(pack);
-        } catch (error) {
-          reportError(error);
-        }
-      },
-      removePack: (cityId) => {
-        const pack = packLibrary.activePacks.find((entry) => entry.city.id === cityId);
-        packLibrary.removePack(cityId);
-        if (pack) setStatusTimed(t("pack.removed", { city: pack.city.name }));
-      },
-    }),
-    [handlePackAdded, packLibrary, reportError, setStatusTimed, t],
-  );
+  const reportingPackLibrary: PackLibrary = {
+    ...packLibrary,
+    importPack: async (url) => {
+      try {
+        const pack = await packLibrary.importPack(url);
+        showAddedPack(pack);
+        return pack;
+      } catch (error) {
+        reportError(error);
+        throw error;
+      }
+    },
+    saveSessionPack: () => {
+      const pack = packLibrary.sessionPack;
+      if (!pack) return;
+      try {
+        packLibrary.saveSessionPack();
+        showAddedPack(pack);
+      } catch (error) {
+        reportError(error);
+      }
+    },
+    removePack: (cityId) => {
+      const pack = packLibrary.activePacks.find((entry) => entry.city.id === cityId);
+      packLibrary.removePack(cityId);
+      if (pack) notify(t("pack.removed", { city: pack.city.name }));
+    },
+  };
 
   return (
-    <>
-      <a href="#map" className="skip-link">
-        {t("app.skipToMap")}
+    <div id="app">
+      <a href="#main" className="skip-link">
+        {t("app.skipToContent")}
       </a>
-      <div id="app">
-        <MapView
-          result={comparisonResult}
-          dataset={selectedDataset}
-          city={selectedCity}
-          resultVisibility={resultVisibility}
-          language={language}
+      <AppHeader route={route} navigate={navigate}>
+        <SettingsDialog
+          themePreference={themePreference}
+          onThemePreferenceChange={setThemePreference}
         />
+      </AppHeader>
 
-        <div className="overlay-layer">
-          <div className="overlay-slot--top-left">
-            <ControlPanel
-              datasets={cityDatasets}
-              cities={cities}
-              selectedCity={selectedCity}
-              onSelectCity={selectCity}
-              selectedDataset={selectedDataset}
-              selectedDatasetId={selectedDatasetId}
-              onSelectDataset={selectDataset}
-              comparisonRunning={comparisonRunning}
-              onCompare={() => runComparison()}
-              onSaveDatasetSource={saveDatasetSource}
-              onShareDatasetSource={(definition) => void shareDatasetSource(definition)}
-              onRemoveSelectedCustomDataset={removeSelectedCustomDataset}
-              packLibrary={reportingPackLibrary}
+      <main id="main" ref={mainRef} tabIndex={-1}>
+        {route.page === "overview" && (
+          <OverviewPage
+            city={selectedCity}
+            cities={cities}
+            onSelectCity={selectCity}
+            datasets={cityDatasets}
+            checks={checks}
+            navigate={navigate}
+          />
+        )}
+        {route.page === "dataset" &&
+          (dataset ? (
+            <DatasetPage
+              key={dataset.id}
+              dataset={dataset}
+              city={selectedCity}
+              checks={checks}
+              route={route}
+              navigate={navigate}
+              theme={theme}
+              onCopy={(text) => void copyText(text, t("status.tagsCopied"))}
+              onShare={shareDataset}
+              onError={notify}
             />
-          </div>
-
-          <div className="overlay-slot--top-center">
-            <StatusToast status={status.status} />
-          </div>
-
-          <div className="overlay-slot--top-right">
-            <Toolbar
-              language={language}
-              onLanguageChange={setLanguage}
-              themePreference={themePreference}
-              onThemePreferenceChange={setThemePreference}
-              matchRadius={matchRadius}
-              onMatchRadiusChange={setMatchRadius}
-            />
-          </div>
-
-          {comparisonResult && (
-            <div className="overlay-slot--bottom-left">
-              <LegendPanel
-                result={comparisonResult}
-                resultVisibility={resultVisibility}
-                exhaustiveSource={isExhaustiveSource(selectedDataset)}
-                onToggle={toggleResultBucketVisibility}
-                freshness={comparisonFreshness}
-                onRefetchOsm={() => runComparison(true)}
-              />
+          ) : (
+            <div className="page page--narrow">
+              <h1>{t("dataset.notFound")}</h1>
+              <p>{t("dataset.notFoundHint")}</p>
+              <PageLink to={{ page: "overview" }} navigate={navigate}>
+                {t("dataset.all")}
+              </PageLink>
             </div>
-          )}
-        </div>
-      </div>
-    </>
+          ))}
+        {route.page === "sources" && (
+          <SourcesPage
+            customDatasets={storedDatasets.filter((entry) => entry.source === "custom")}
+            onSave={saveDefinition}
+            onShare={shareDefinition}
+            onRemove={removeDataset}
+            packLibrary={reportingPackLibrary}
+            navigate={navigate}
+          />
+        )}
+        {route.page === "help" && <HelpPage />}
+      </main>
+      <StatusToast message={message} />
+    </div>
   );
 }

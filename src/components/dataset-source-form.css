@@ -5,10 +5,6 @@
   margin: 0;
 }
 
-.dataset-source-form .form-header {
-  margin-bottom: 0;
-}
-
 .dataset-source-form .dataset-source-form__field {
   margin: 0;
 }
@@ -23,7 +19,7 @@
 .dataset-source-form .dataset-source-form__hint {
   margin: 0 0 var(--kern-metric-space-small, 8px);
   font-size: var(--kern-font-size-14, 0.875rem);
-  color: var(--kern-color-neutral-600, #4a5568);
+  color: var(--app-muted);
 }
 
 .dataset-source-form .dataset-source-form__advanced > summary {
@@ -41,7 +37,7 @@
 }
 
 .dataset-source-form .dataset-source-form__test-result--warning {
-  color: var(--kern-color-danger-600, #b3261e);
+  color: var(--app-danger);
 }
 
 .dataset-source-form .dataset-source-form__actions {

@@ -44,7 +44,7 @@ test("freshness lines say what is known and leave the rest out", () => {
   assert.match(full[1] ?? "", /^Official data fetched .*2026/);
 
   assert.deepEqual(freshnessLines({ osmBase: null, official: { kind: "fallback" } }), [
-    "Official data: stored copy — the source was unreachable when this site was built",
+    "Official data: stored copy, because the source was unreachable when this site was built",
   ]);
   assert.deepEqual(
     freshnessLines({ osmBase: null, official: { kind: "unknown" } }),

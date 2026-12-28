@@ -243,6 +243,7 @@ test("saving under the ID of an unreadable stored dataset replaces it", () => {
 
 test("share links are versioned, validated, and legacy compatible", () => {
   const url = encodeShareLink(definition);
+  assert.equal(new URL(url).searchParams.get("dataset"), definition.id);
   window.location.hash = new URL(url).hash;
   assert.deepEqual(decodeShareLink(), { ...definition, source: "custom" });
 

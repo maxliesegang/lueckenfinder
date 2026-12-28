@@ -1,95 +1,104 @@
 import type { Map as MlMap } from "maplibre-gl";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   GeolocateControl,
-  type MapRef,
   NavigationControl,
   Map as ReactMap,
   ScaleControl,
 } from "react-map-gl/maplibre";
-import type { Language } from "../i18n";
+import type { Finding } from "../findings";
 import {
+  applyMapTheme,
   cityViewState,
-  clearResult,
-  closeActivePopup,
+  fitFindings,
+  focusFinding,
   initializeMap,
   MAP_STYLE,
-  renderResult,
-  setLayerVisible,
+  renderFindings,
+  renderSelection,
 } from "../map";
 import maplibregl from "../maplibre";
-import { RESULT_BUCKET_IDS, type ResultBucketId } from "../result-buckets";
-import type { CityDefinition, ConflationResult, Dataset } from "../types";
+import type { ResolvedTheme } from "../theme";
+import type { CityDefinition } from "../types";
 
 interface MapViewProps {
-  result: ConflationResult | undefined;
-  dataset: Dataset | undefined;
   city: CityDefinition | undefined;
-  resultVisibility: Record<ResultBucketId, boolean>;
-  language: Language;
+  /** Every finding of the result; decides the extent shown at first. */
+  allFindings: readonly Finding[] | undefined;
+  /** The findings to draw. */
+  findings: readonly Finding[];
+  selected: Finding | undefined;
+  onSelect: (findingId: string | null) => void;
+  describe: (findingId: string) => string | null;
+  theme: ResolvedTheme;
 }
 
 /**
- * React boundary around the imperative MapLibre map. The map and its popups are
- * an integration island driven by effects; result data and layer visibility
- * flow in as props.
+ * React boundary around the imperative MapLibre map: findings, selection and
+ * theme flow in as props, clicks flow out as finding ids.
  */
 export function MapView({
-  result,
-  dataset,
   city,
-  resultVisibility,
-  language,
+  allFindings,
+  findings,
+  selected,
+  onSelect,
+  describe,
+  theme,
 }: MapViewProps) {
-  const mapRef = useRef<MapRef | null>(null);
-  // initialViewState only applies on mount, so the first city is captured once
-  // and later changes are flown to below.
+  const [map, setMap] = useState<MlMap | null>(null);
+  // initialViewState only applies on mount; a result then sets its own extent.
   const initialViewState = useRef(cityViewState(city)).current;
-  const renderedCityId = useRef(city?.id);
+  const handlers = useRef({ onSelect, describe });
+  handlers.current = { onSelect, describe };
+  // A marker clicked on the map is in view already, so the map stays put.
+  const pickedOnMap = useRef<string | null>(null);
+  const fitted = useRef(false);
+
+  function handleStyleData(target: MlMap) {
+    if (map) return;
+    initializeMap(target, theme, {
+      onSelect: (id) => {
+        pickedOnMap.current = id;
+        handlers.current.onSelect(id);
+      },
+      describe: (id) => handlers.current.describe(id),
+    });
+    setMap(target);
+  }
 
   useEffect(() => {
-    const map = currentMap(mapRef.current);
-    if (!map || !city || city.id === renderedCityId.current) return;
-    renderedCityId.current = city.id;
-    map.flyTo(cityViewState(city));
-  }, [city]);
+    if (map) applyMapTheme(map, theme);
+  }, [map, theme]);
 
   useEffect(() => {
-    const map = currentMap(mapRef.current);
+    if (map) renderFindings(map, findings);
+  }, [map, findings]);
+
+  useEffect(() => {
+    if (!map || !allFindings || fitted.current) return;
+    fitted.current = true;
+    if (!selected) fitFindings(map, allFindings);
+  }, [map, allFindings, selected]);
+
+  useEffect(() => {
     if (!map) return;
-    if (result && dataset) renderResult(map, result, dataset);
-    else clearResult(map);
-  }, [result, dataset]);
-
-  useEffect(() => {
-    const map = currentMap(mapRef.current);
-    if (!map) return;
-    for (const id of RESULT_BUCKET_IDS) setLayerVisible(map, id, resultVisibility[id]);
-  }, [resultVisibility]);
-
-  // Popups render as HTML strings, so close the active one when the language
-  // changes; the next click re-opens it translated.
-  useEffect(() => {
-    const map = currentMap(mapRef.current);
-    if (map && language) closeActivePopup(map);
-  }, [language]);
+    renderSelection(map, selected);
+    if (selected && selected.id !== pickedOnMap.current) focusFinding(map, selected);
+    pickedOnMap.current = null;
+  }, [map, selected]);
 
   return (
     <ReactMap
       id="map"
-      ref={mapRef}
       mapLib={maplibregl}
       mapStyle={MAP_STYLE}
       initialViewState={initialViewState}
-      onLoad={(event) => initializeMap(event.target)}
+      onStyleData={(event) => handleStyleData(event.target)}
     >
-      <NavigationControl position="bottom-right" visualizePitch={true} />
-      <GeolocateControl position="bottom-right" />
+      <NavigationControl position="top-right" showCompass={false} />
+      <GeolocateControl position="top-right" />
       <ScaleControl position="bottom-right" unit="metric" />
     </ReactMap>
   );
-}
-
-function currentMap(ref: MapRef | null): MlMap | null {
-  return ref?.getMap() ?? null;
 }

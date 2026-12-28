@@ -1,40 +1,21 @@
-import type { Map as MlMap, Popup as MlPopup } from "maplibre-gl";
-import type { ReactElement } from "react";
-import { createRoot } from "react-dom/client";
+import type { GeoJSONSource, Map as MlMap, PointLike } from "maplibre-gl";
+import type { Finding } from "./findings";
 import {
-  INTERACTIVE_MAP_LAYER_DESCRIPTORS,
-  layerDescriptorForPopupTarget,
-  layerIdsForVisibilityTarget,
-  MAP_OVERLAY_LAYER_DESCRIPTORS,
-  MAP_RESULT_BUCKET_ORDER,
-  type MapPopupTargetId,
-  PAIR_BUCKET_IDS,
-  PAIR_COMPANION_LAYERS,
-  pointMatchesToLineFeatureCollection,
-  pointsToFeatureCollection,
-  SELECTED_LAYER,
+  CLICKABLE_LAYERS,
+  FINDINGS_SOURCE,
+  findingFeatures,
+  OSM_ENDS_SOURCE,
+  osmEndFeatures,
+  overlayLayers,
+  PAIR_LINES_SOURCE,
+  pairLineFeatures,
+  SELECTION_SOURCE,
+  selectionFeatures,
+  selectionPoints,
 } from "./map-layers";
 import maplibregl from "./maplibre";
-import {
-  gapPopup,
-  matchedPopup,
-  missingPopup,
-  type PopupSide,
-  reviewPopup,
-} from "./popups";
-import {
-  createResultBucketVisibility,
-  isResultBucketId,
-  type ResultBucketId,
-  type ResultBucketVisibility,
-} from "./result-buckets";
-import type {
-  CityDefinition,
-  ConflationResult,
-  Dataset,
-  DatasetPoint,
-  PointMatch,
-} from "./types";
+import type { ResolvedTheme } from "./theme";
+import type { CityDefinition, DatasetPoint } from "./types";
 
 export interface MapViewState {
   longitude: number;
@@ -43,11 +24,15 @@ export interface MapViewState {
 }
 
 /** Fallback view used only when no city pack is available. */
-export const DEFAULT_MAP_VIEW_STATE: MapViewState = {
+const DEFAULT_MAP_VIEW_STATE: MapViewState = {
   longitude: 8.4037,
   latitude: 49.0069,
   zoom: 12,
 };
+
+/** Around a finger or cursor, how far off a marker still counts as hit. */
+const HIT_TOLERANCE_PX = 12;
+const HOVER_TOLERANCE_PX = 3;
 
 /** The initial map view for a city, or the fallback when there is none. */
 export function cityViewState(city: CityDefinition | undefined): MapViewState {
@@ -58,385 +43,141 @@ export function cityViewState(city: CityDefinition | undefined): MapViewState {
 
 export const MAP_STYLE: maplibregl.StyleSpecification = {
   version: 8,
-  glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
   sources: {
     osm: {
       type: "raster",
       tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
       tileSize: 256,
-      attribution: "© OpenStreetMap contributors",
+      maxzoom: 19,
+      attribution:
+        '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
     },
   },
   layers: [{ id: "osm", type: "raster", source: "osm" }],
 };
 
-const EMPTY_FEATURE_COLLECTION: GeoJSON.FeatureCollection = {
-  type: "FeatureCollection",
-  features: [],
-};
+const SOURCES = [FINDINGS_SOURCE, OSM_ENDS_SOURCE, PAIR_LINES_SOURCE, SELECTION_SOURCE];
 
-interface MapPopupTarget {
-  point: DatasetPoint;
-  content: () => ReactElement;
+export interface MapHandlers {
+  /** A marker was picked, or `null` for a click on the bare map. */
+  onSelect: (findingId: string | null) => void;
+  /** The tooltip for a marker under the cursor. */
+  describe: (findingId: string) => string | null;
 }
 
-interface PendingResultRender {
-  result: ConflationResult;
-  dataset: Dataset;
-}
-
-type ResultBucketTargets = Record<ResultBucketId, MapPopupTarget[]>;
-
-interface MapState {
-  popupTargetsById: Map<MapPopupTargetId, MapPopupTarget[]>;
-  activePopup: MlPopup | null;
-  eventsWired: boolean;
-  initialLoadComplete: boolean;
-  pendingRender: PendingResultRender | null;
-  renderVersion: number;
-  visibility: ResultBucketVisibility;
-  escapeHandler: (event: KeyboardEvent) => void;
-}
-
-const mapStates = new WeakMap<MlMap, MapState>();
-
-const PAIR_POPUPS: Record<
-  (typeof PAIR_BUCKET_IDS)[number],
-  (pair: PointMatch, side: PopupSide) => ReactElement
-> = {
-  matched: matchedPopup,
-  needsTagging: gapPopup,
-  valueConflicts: gapPopup,
-};
-
-export function initializeMap(map: MlMap): void {
-  getMapState(map);
-}
-
-export function renderResult(
+/** Add the overlay layers and wire interaction. Call once per loaded map. */
+export function initializeMap(
   map: MlMap,
-  result: ConflationResult,
-  dataset: Dataset,
+  theme: ResolvedTheme,
+  handlers: MapHandlers,
 ): void {
-  const state = getMapState(map);
-  state.pendingRender = { result, dataset };
-  state.visibility = createResultBucketVisibility();
-  closeActivePopup(map);
-
-  if (state.initialLoadComplete) {
-    applyRender(map, state, state.pendingRender);
+  for (const id of SOURCES) {
+    map.addSource(id, { type: "geojson", data: selectionFeatures(undefined) });
   }
-}
+  for (const layer of overlayLayers(theme)) map.addLayer(layer);
+  applyMapTheme(map, theme);
 
-export function setLayerVisible(map: MlMap, id: string, visible: boolean): void {
-  const state = getMapState(map);
-  if (isResultBucketId(id)) {
-    state.visibility[id] = visible;
-  }
-  setLayerVisibility(map, id, visible);
-}
-
-export function closeActivePopup(map: MlMap): void {
-  const state = mapStates.get(map);
-  if (!state) return;
-
-  const popup = state.activePopup;
-  if (popup) {
-    popup.remove();
-    if (state.activePopup === popup) {
-      state.activePopup = null;
-      clearSelection(map);
-    }
-  } else {
-    clearSelection(map);
-  }
-}
-
-export function clearResult(map: MlMap): void {
-  const state = getMapState(map);
-  state.pendingRender = null;
-  state.renderVersion++;
-  closeActivePopup(map);
-
-  for (const descriptor of INTERACTIVE_MAP_LAYER_DESCRIPTORS) {
-    if (descriptor.targetId) setTargets(map, state, descriptor.targetId, []);
-  }
-  for (const id of PAIR_BUCKET_IDS) {
-    setGeoJsonSource(
-      map,
-      PAIR_COMPANION_LAYERS[id].lines.sourceId,
-      EMPTY_FEATURE_COLLECTION,
-    );
-  }
-}
-
-function getMapState(map: MlMap): MapState {
-  const existing = mapStates.get(map);
-  if (existing) return existing;
-
-  const initialLoadComplete = map.isStyleLoaded() === true;
-  const state: MapState = {
-    popupTargetsById: new Map(),
-    activePopup: null,
-    eventsWired: false,
-    initialLoadComplete,
-    pendingRender: null,
-    renderVersion: 0,
-    visibility: createResultBucketVisibility(),
-    escapeHandler: (event) => {
-      if (event.key === "Escape") closeActivePopup(map);
-    },
-  };
-
-  mapStates.set(map, state);
-  document.addEventListener("keydown", state.escapeHandler);
-  if (!initialLoadComplete) {
-    map.once("load", () => {
-      state.initialLoadComplete = true;
-      if (state.pendingRender) {
-        applyRender(map, state, state.pendingRender);
-      }
-    });
-  }
-  map.once("remove", () => {
-    document.removeEventListener("keydown", state.escapeHandler);
-    mapStates.delete(map);
-  });
-  return state;
-}
-
-function applyRender(map: MlMap, state: MapState, render: PendingResultRender): void {
-  initOverlayLayers(map, state);
-  state.renderVersion++;
-
-  const { result, dataset } = render;
-  applyBucketTargets(map, state, bucketTargets(result, dataset));
-  for (const id of PAIR_BUCKET_IDS) {
-    const layers = PAIR_COMPANION_LAYERS[id];
-    const pairs = result[id];
-    setTargets(
-      map,
-      state,
-      layers.osm.targetId,
-      matchTargets(pairs, "osm", PAIR_POPUPS[id]),
-    );
-    setGeoJsonSource(
-      map,
-      layers.lines.sourceId,
-      pointMatchesToLineFeatureCollection(pairs),
-    );
-  }
-
-  clearSelection(map);
-  fitToData(map, resultPoints(result));
-}
-
-function bucketTargets(
-  result: ConflationResult,
-  dataset: Dataset,
-): ResultBucketTargets {
-  return {
-    onlyInOsm: pointTargets(result.onlyInOsm, reviewPopup),
-    matched: matchTargets(result.matched, "official", matchedPopup),
-    missingInOsm: result.missingInOsm.map((missing) => ({
-      point: missing.official,
-      content: () => missingPopup(missing, dataset),
-    })),
-    needsTagging: matchTargets(result.needsTagging, "official", gapPopup),
-    valueConflicts: matchTargets(result.valueConflicts, "official", gapPopup),
-  };
-}
-
-function applyBucketTargets(
-  map: MlMap,
-  state: MapState,
-  targetsByBucket: ResultBucketTargets,
-): void {
-  for (const id of MAP_RESULT_BUCKET_ORDER) {
-    setTargets(map, state, id, targetsByBucket[id]);
-    setLayerVisibility(map, id, state.visibility[id]);
-  }
-}
-
-function pointTargets(
-  points: readonly DatasetPoint[],
-  content: (point: DatasetPoint) => ReactElement,
-): MapPopupTarget[] {
-  return points.map((point) => ({
-    point,
-    content: () => content(point),
-  }));
-}
-
-function matchTargets(
-  pairs: readonly PointMatch[],
-  side: PopupSide,
-  content: (pair: PointMatch, side: PopupSide) => ReactElement,
-): MapPopupTarget[] {
-  return pairs.map((pair) => ({
-    point: pair[side],
-    content: () => content(pair, side),
-  }));
-}
-
-function resultPoints(result: ConflationResult): DatasetPoint[] {
-  return [
-    ...result.matched.flatMap(matchPoints),
-    ...result.missingInOsm.map((missing) => missing.official),
-    ...result.onlyInOsm,
-    ...result.needsTagging.flatMap(matchPoints),
-    ...result.valueConflicts.flatMap(matchPoints),
-  ];
-}
-
-function matchPoints(pair: PointMatch): [DatasetPoint, DatasetPoint] {
-  return [pair.official, pair.osm];
-}
-
-function initOverlayLayers(map: MlMap, state: MapState): void {
-  for (const descriptor of MAP_OVERLAY_LAYER_DESCRIPTORS) {
-    addGeoJsonSource(map, descriptor.sourceId);
-    if (map.getLayer(descriptor.layerId)) continue;
-    map.addLayer({
-      id: descriptor.layerId,
-      type: descriptor.type,
-      source: descriptor.sourceId,
-      paint: descriptor.paint,
-    } as maplibregl.LayerSpecification);
-  }
-
-  if (!state.eventsWired) {
-    for (const descriptor of INTERACTIVE_MAP_LAYER_DESCRIPTORS) {
-      if (descriptor.targetId) {
-        wirePopupLayer(map, state, descriptor.layerId, descriptor.targetId);
-      }
-    }
-    wireBackgroundClick(map);
-    state.eventsWired = true;
-  }
-}
-
-function addGeoJsonSource(map: MlMap, id: string): void {
-  if (!map.getSource(id)) {
-    map.addSource(id, { type: "geojson", data: EMPTY_FEATURE_COLLECTION });
-  }
-}
-
-function wirePopupLayer(
-  map: MlMap,
-  state: MapState,
-  layerId: string,
-  targetId: MapPopupTargetId,
-): void {
-  map.on("click", layerId, (event) => {
-    const feature = event.features?.[0];
-    if (!feature) return;
-
-    const renderVersion = Number(feature.properties?.renderVersion);
-    if (renderVersion !== state.renderVersion) return;
-    const index = Number(feature.properties?.idx);
-    const target = state.popupTargetsById.get(targetId)?.[index];
-    if (!target) return;
-
-    openPopup(map, state, target);
-  });
-  map.on("mouseenter", layerId, () => {
-    map.getCanvas().style.cursor = "pointer";
-  });
-  map.on("mouseleave", layerId, () => {
-    map.getCanvas().style.cursor = "";
-  });
-}
-
-function wireBackgroundClick(map: MlMap): void {
   map.on("click", (event) => {
-    const hits = map.queryRenderedFeatures(event.point, {
-      layers: INTERACTIVE_MAP_LAYER_DESCRIPTORS.map((descriptor) => descriptor.layerId),
-    });
-    if (hits.length === 0) {
-      closeActivePopup(map);
-    }
+    handlers.onSelect(findingAt(map, event.point, HIT_TOLERANCE_PX));
   });
-}
 
-function openPopup(map: MlMap, state: MapState, target: MapPopupTarget): void {
-  closeActivePopup(map);
-  selectPoint(map, target.point);
-
-  const content = document.createElement("div");
-  const root = createRoot(content);
-  root.render(target.content());
-
-  const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "400px" })
-    .setLngLat([target.point.lon, target.point.lat])
-    .setDOMContent(content);
-
-  state.activePopup = popup;
-  popup.on("close", () => {
-    root.unmount();
-    if (state.activePopup === popup) {
-      state.activePopup = null;
-      clearSelection(map);
-    }
+  const tooltip = new maplibregl.Popup({
+    closeButton: false,
+    closeOnClick: false,
+    className: "map-tooltip",
+    offset: 14,
   });
-  popup.addTo(map);
+  map.on("mousemove", (event) => {
+    const id = findingAt(map, event.point, HOVER_TOLERANCE_PX);
+    const text = id === null ? null : handlers.describe(id);
+    map.getCanvas().style.cursor = id === null ? "" : "pointer";
+    if (text === null) tooltip.remove();
+    else tooltip.setLngLat(event.lngLat).setText(text).addTo(map);
+  });
+  map.on("mouseout", () => tooltip.remove());
 }
 
-function clearSelection(map: MlMap): void {
-  setGeoJsonSource(map, SELECTED_LAYER.sourceId, EMPTY_FEATURE_COLLECTION);
+/**
+ * Tone the basemap down so the markers are what stands out, fading its colours
+ * back in at street level, where a mapper reads it for detail. In the dark
+ * theme the tiles are inverted (minimum brightness above the maximum).
+ */
+export function applyMapTheme(map: MlMap, theme: ResolvedTheme): void {
+  const dark = theme === "dark";
+  map.setPaintProperty(
+    "osm",
+    "raster-saturation",
+    dark ? -0.9 : ["interpolate", ["linear"], ["zoom"], 13, -0.75, 17, -0.25],
+  );
+  map.setPaintProperty("osm", "raster-brightness-min", dark ? 0.85 : 0.12);
+  map.setPaintProperty("osm", "raster-brightness-max", dark ? 0.05 : 1);
+  for (const layer of overlayLayers(theme)) {
+    for (const [name, value] of Object.entries(layer.paint ?? {})) {
+      map.setPaintProperty(layer.id, name as "circle-color", value as string);
+    }
+  }
 }
 
-function selectPoint(map: MlMap, point: DatasetPoint): void {
-  setGeoJsonSource(map, SELECTED_LAYER.sourceId, pointsToFeatureCollection([point]));
+export function renderFindings(map: MlMap, findings: readonly Finding[]): void {
+  setData(map, FINDINGS_SOURCE, findingFeatures(findings));
+  setData(map, OSM_ENDS_SOURCE, osmEndFeatures(findings));
+  setData(map, PAIR_LINES_SOURCE, pairLineFeatures(findings));
 }
 
-function setTargets(
-  map: MlMap,
-  state: MapState,
-  id: MapPopupTargetId,
-  targets: MapPopupTarget[],
-): void {
-  state.popupTargetsById.set(id, targets);
-  const descriptor = layerDescriptorForPopupTarget(id);
-  setGeoJsonSource(
+export function renderSelection(map: MlMap, finding: Finding | undefined): void {
+  setData(map, SELECTION_SOURCE, selectionFeatures(finding));
+}
+
+/** Show a whole result. OSM-only outliers must not dictate the extent. */
+export function fitFindings(map: MlMap, findings: readonly Finding[]): void {
+  const official = findings.filter((finding) => finding.official);
+  fitPoints(
     map,
-    descriptor.sourceId,
-    pointsToFeatureCollection(
-      targets.map((target) => target.point),
-      state.renderVersion,
-    ),
+    (official.length > 0 ? official : findings).map((finding) => finding.point),
+    16,
   );
 }
 
-function setGeoJsonSource(
-  map: MlMap,
-  id: string,
-  data: GeoJSON.FeatureCollection,
-): void {
-  (map.getSource(id) as maplibregl.GeoJSONSource | undefined)?.setData(data);
+/** Zoom to one finding, together with the OSM object it is compared to. */
+export function focusFinding(map: MlMap, finding: Finding): void {
+  fitPoints(map, selectionPoints(finding), 18);
 }
 
-function setLayerVisibility(map: MlMap, id: string, visible: boolean): void {
-  const visibility = visible ? "visible" : "none";
-  for (const layerId of layerIdsForVisibilityTarget(id)) {
-    if (map.getLayer(layerId)) {
-      map.setLayoutProperty(layerId, "visibility", visibility);
-    }
-  }
-}
-
-function fitToData(map: MlMap, points: DatasetPoint[]): void {
+function fitPoints(map: MlMap, points: readonly DatasetPoint[], maxZoom: number): void {
   if (points.length === 0) return;
   const bounds = new maplibregl.LngLatBounds();
-  for (const point of points) {
-    bounds.extend([point.lon, point.lat]);
+  for (const point of points) bounds.extend([point.lon, point.lat]);
+  const { clientWidth, clientHeight } = map.getContainer();
+  const padding = Math.min(56, clientWidth / 6, clientHeight / 6);
+  map.fitBounds(bounds, { padding, maxZoom, duration: 500 });
+}
+
+function setData(map: MlMap, sourceId: string, data: GeoJSON.FeatureCollection): void {
+  map.getSource<GeoJSONSource>(sourceId)?.setData(data);
+}
+
+/** The closest marker within `tolerance` pixels of a screen position. */
+function findingAt(
+  map: MlMap,
+  { x, y }: { x: number; y: number },
+  tolerance: number,
+): string | null {
+  const box: [PointLike, PointLike] = [
+    [x - tolerance, y - tolerance],
+    [x + tolerance, y + tolerance],
+  ];
+  let closest: string | null = null;
+  let closestDistance = Number.POSITIVE_INFINITY;
+  for (const feature of map.queryRenderedFeatures(box, { layers: CLICKABLE_LAYERS })) {
+    if (feature.geometry.type !== "Point") continue;
+    const [lon, lat] = feature.geometry.coordinates;
+    const position = map.project([lon, lat]);
+    const distance = Math.hypot(position.x - x, position.y - y);
+    // Features arrive topmost first, so an overlap keeps the visible marker.
+    if (distance < closestDistance) {
+      closest = String(feature.properties.id);
+      closestDistance = distance;
+    }
   }
-  // Asymmetric padding keeps fitted markers clear of the floating overlay
-  // panels: the control panel/toast at the top, the control panel on the left,
-  // and the results legend in the bottom-left corner.
-  map.fitBounds(bounds, {
-    padding: { top: 120, bottom: 140, left: 360, right: 80 },
-    maxZoom: 16,
-    duration: 600,
-  });
+  return closest;
 }

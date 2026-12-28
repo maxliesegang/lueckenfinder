@@ -1,56 +1,49 @@
 :root {
   --app-bg: var(--kern-color-layout-background-hued, #f7f7fb);
   --app-panel: var(--kern-color-layout-background-default, #ffffff);
-  --app-panel-soft: var(--kern-color-layout-background-hued, #eef0f5);
   --app-ink: var(--kern-color-layout-text-default, #131525);
-  --app-muted: var(--kern-color-layout-text-muted, #676b7a);
+  --app-muted: var(--kern-color-layout-text-muted, #5a5e6e);
   --app-border: var(--kern-color-layout-border, #d4d8e3);
-  --app-border-strong: var(--kern-color-form-input-border, #aeb4c4);
+  --app-border-soft: color-mix(in oklch, var(--app-border) 55%, transparent);
+  --app-border-strong: var(--kern-color-form-input-border, #8d93a5);
   --app-primary: var(--kern-color-action-default, #243c8f);
-  --app-primary-soft: var(
-    --kern-color-action-state-indicator-tint-hover-opacity,
-    #eef1fb
-  );
-  --app-success: var(--kern-color-feedback-success, #187a3f);
-  --app-danger: var(--kern-color-feedback-danger, #bd0f09);
-  --app-warning: var(--kern-color-feedback-warning, #a65d00);
-  --app-shadow: 0 16px 40px rgba(19, 21, 37, 0.16);
-  --app-shadow-soft: 0 8px 24px rgba(19, 21, 37, 0.1);
+  --app-on-primary: var(--kern-color-action-on-default, #ffffff);
+  --app-hover: color-mix(in oklch, var(--app-primary) 7%, transparent);
+  --app-selected: color-mix(in oklch, var(--app-primary) 12%, transparent);
   --app-focus: var(--kern-color-action-focus-border-outside, #454b6b);
-  --app-primary-hover: color-mix(in oklch, var(--app-primary) 86%, black);
+  --app-warning: var(--kern-color-feedback-warning, #a65d00);
+  --app-warning-soft: var(--kern-color-feedback-warning-background, #fff4e5);
+  --app-danger: var(--kern-color-feedback-danger, #bd0f09);
+  --app-danger-soft: var(--kern-color-feedback-danger-background, #fdecec);
+  --app-shadow: 0 2px 10px rgba(19, 21, 37, 0.18);
 
-  /* Bucket colours, shared with the map layers. */
-  --bucket-missing: #e4572e;
-  --bucket-tagging: #f59e0b;
-  --bucket-conflict: #8e44ad;
-  --bucket-matched: #3d9970;
-  --bucket-review: #386fa4;
+  /* The same values as in result-buckets.ts, which colours the map. */
+  --bucket-missingInOsm: #d03b3b;
+  --bucket-needsTagging: #eda100;
+  --bucket-valueConflicts: #4a3aa7;
+  --bucket-matched: #1baf7a;
+  --bucket-onlyInOsm: #2a78d6;
 
-  --popup-missing-soft: #fff4ef;
-  --popup-tagging-soft: #fff7e8;
-  --popup-conflict-soft: #f6effa;
-  --popup-matched-soft: #ecf8f2;
-  --popup-review-soft: #eef6fd;
-
-  /* Glassy overlay surface that floats over the map. */
-  --overlay-surface: color-mix(in oklch, var(--app-panel) 92%, transparent);
-  --overlay-radius: var(--kern-metric-border-radius-large, 8px);
-  --overlay-gap: var(--kern-metric-space-default, 16px);
-
-  color-scheme: light;
+  --radius: 6px;
+  --text-small: 0.875rem;
+  --font-mono: var(
+    --kern-typography-font-family-fira-mono,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace
+  );
 }
 
 [data-kern-theme="dark"] {
-  --app-shadow: 0 16px 40px rgba(0, 0, 0, 0.44);
-  --app-shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.32);
-  --app-primary-hover: color-mix(in oklch, var(--app-primary) 78%, white);
-  --overlay-surface: color-mix(in oklch, var(--app-panel) 86%, transparent);
-  --popup-missing-soft: color-mix(in oklch, #e4572e 26%, transparent);
-  --popup-tagging-soft: color-mix(in oklch, #f59e0b 24%, transparent);
-  --popup-conflict-soft: color-mix(in oklch, #8e44ad 28%, transparent);
-  --popup-matched-soft: color-mix(in oklch, #3d9970 24%, transparent);
-  --popup-review-soft: color-mix(in oklch, #386fa4 28%, transparent);
-  color-scheme: dark;
+  --app-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+  --app-hover: color-mix(in oklch, var(--app-primary) 12%, transparent);
+  --app-selected: color-mix(in oklch, var(--app-primary) 22%, transparent);
+  --bucket-missingInOsm: #e66767;
+  --bucket-needsTagging: #cc9200;
+  --bucket-valueConflicts: #6f52cc;
+  --bucket-matched: #12a37c;
+  --bucket-onlyInOsm: #3f97e8;
 }
 
 * {
@@ -61,217 +54,411 @@ html,
 body,
 #root {
   height: 100%;
-  min-height: 100%;
 }
 
-html,
 body {
   margin: 0;
+  overflow: hidden;
   background: var(--app-bg);
   color: var(--app-ink);
+  font-family: "Fira Sans", system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.45;
 }
 
-body {
-  overflow: hidden;
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+fieldset,
+pre {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+
+h3 {
+  font-size: 1rem;
+}
+
+a {
+  color: var(--app-primary);
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+kbd {
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  padding: 0.1rem 0.4rem;
+}
+
+[hidden][hidden] {
+  display: none;
+}
+
+:is(a, button, summary, input, select, textarea):focus-visible {
+  outline: 3px solid var(--app-focus);
+  outline-offset: 1px;
+}
+
+/* ---- Frame -------------------------------------------------------------- */
+
+#app {
+  display: flex;
+  height: 100dvh;
+  flex-direction: column;
+}
+
+#main {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  outline: none;
 }
 
 .skip-link {
   position: absolute;
   top: -100%;
   left: 0;
-  z-index: 9999;
-  border-radius: 0 0 var(--kern-metric-border-radius-default, 4px) 0;
+  z-index: 10;
   background: var(--app-primary);
-  color: var(--kern-color-white, #ffffff);
-  font-weight: 700;
-  padding: var(--kern-metric-space-small, 8px) var(--kern-metric-space-default, 16px);
-  text-decoration: none;
+  color: var(--app-on-primary);
+  padding: 0.5rem 1rem;
 }
 
 .skip-link:focus {
   top: 0;
 }
 
-/* ---- Full-bleed map shell ---------------------------------------------- */
-
-#app {
-  position: relative;
-  width: 100vw;
-  height: 100dvh;
-  overflow: hidden;
-}
-
-#map {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-/*
- * The overlay layer spans the whole viewport but ignores pointer events, so
- * the map stays draggable between the floating panels. Each panel re-enables
- * pointer events for itself.
- */
-.overlay-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  grid-template-rows: auto 1fr auto;
-  /* biome-ignore-start lint/correctness/noInvalidGridAreas: Biome 2.6.2 miscounts hyphenated area names; each row has three cells. */
-  grid-template-areas:
-    "top-left    top-center    top-right"
-    "mid-left    .             mid-right"
-    "bottom-left bottom-center bottom-right";
-  /* biome-ignore-end lint/correctness/noInvalidGridAreas: End grid area workaround. */
-  gap: var(--overlay-gap);
-  padding: var(--overlay-gap);
-  pointer-events: none;
-}
-
-.overlay-layer > * {
-  pointer-events: auto;
-  min-width: 0;
-}
-
-.overlay-slot--top-left {
-  grid-area: top-left;
-  justify-self: start;
-}
-
-.overlay-slot--top-right {
-  grid-area: top-right;
-  justify-self: end;
-}
-
-.overlay-slot--top-center {
-  grid-area: top-center;
-  justify-self: center;
-  align-self: start;
-}
-
-.overlay-slot--bottom-left {
-  grid-area: bottom-left;
-  align-self: end;
-  justify-self: start;
-}
-
-/* ---- Shared floating panel surface ------------------------------------ */
-
-.overlay-panel {
+.app-header {
   display: flex;
-  width: min(360px, calc(100vw - 2 * var(--overlay-gap)));
-  flex-direction: column;
-  border: 1px solid var(--app-border);
-  border-radius: var(--overlay-radius);
-  background: var(--overlay-surface);
-  box-shadow: var(--app-shadow);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  overflow: hidden;
+  min-height: 3.25rem;
+  flex: none;
+  align-items: stretch;
+  gap: 1.5rem;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-panel);
+  padding-inline: 1.25rem 0.5rem;
 }
 
-.overlay-panel__header {
+.app-brand {
+  align-self: center;
+  color: var(--app-ink);
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.app-nav {
+  display: flex;
+  flex: 1;
+  gap: 0.25rem;
+}
+
+.app-nav__link {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--kern-metric-space-small, 8px);
-  padding: 0.75rem var(--kern-metric-space-default, 16px);
+  border-block: 3px solid transparent;
+  color: var(--app-ink);
+  padding-inline: 0.75rem;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
-.overlay-panel__body {
+.app-nav__link:hover {
+  background: var(--app-hover);
+}
+
+.app-nav__link[aria-current] {
+  border-bottom-color: var(--app-primary);
+  color: var(--app-primary);
+}
+
+.app-header .app-header__settings {
+  width: 2.75rem;
+  min-width: 0;
+  align-self: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-body {
   display: flex;
   flex-direction: column;
-  gap: var(--kern-metric-space-default, 16px);
-  padding: 0 var(--kern-metric-space-default, 16px)
-    var(--kern-metric-space-default, 16px);
+  gap: 1rem;
 }
 
-.overlay-panel__body--scroll {
-  max-height: min(64dvh, 640px);
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--app-border-strong) transparent;
+/* The brand leads to the overview as well, so narrow screens drop that link. */
+@media (max-width: 560px) {
+  .app-header {
+    gap: 0;
+    padding-inline: 1rem 0.25rem;
+  }
+
+  .app-nav {
+    justify-content: flex-end;
+    gap: 0;
+  }
+
+  .app-nav__link {
+    padding-inline: 0.5rem;
+  }
+
+  .app-nav__link--overview {
+    display: none;
+  }
 }
 
-.section-label {
-  margin: 0 0 var(--kern-metric-space-small, 8px);
+/* ---- Shared pieces ------------------------------------------------------ */
+
+.page {
+  display: flex;
+  max-width: 72rem;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin-inline: auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.page--narrow {
+  max-width: 46rem;
+}
+
+.page__lead {
+  max-width: 42rem;
   color: var(--app-muted);
-  font-size: var(--kern-font-size-12, 0.75rem);
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  margin-top: 0.5rem;
 }
 
-/* Shared KERN field tweaks so inputs read well on the glassy surface. */
-.kern-form-input__input,
-.kern-form-input__select,
-select.kern-form-input__select {
+.page--narrow > .page__lead {
+  margin-top: -1rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius);
+  background: var(--app-panel);
+  padding: 1.25rem;
+}
+
+.bucket-dot {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: none;
+  border-radius: 50%;
+}
+
+[data-bucket="missingInOsm"] {
+  background: var(--bucket-missingInOsm);
+}
+
+[data-bucket="needsTagging"] {
+  background: var(--bucket-needsTagging);
+}
+
+[data-bucket="valueConflicts"] {
+  background: var(--bucket-valueConflicts);
+}
+
+[data-bucket="matched"] {
+  background: var(--bucket-matched);
+}
+
+[data-bucket="onlyInOsm"] {
+  background: var(--bucket-onlyInOsm);
+}
+
+.coverage-bar {
+  display: flex;
+  height: 0.625rem;
+  gap: 2px;
+}
+
+.coverage-bar > span {
+  min-width: 3px;
+  flex-basis: 0;
+}
+
+.coverage-bar > span:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.coverage-bar > span:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.coverage-bar > span:only-child {
+  border-radius: 4px;
+}
+
+.dataset-badge {
   border: 1px solid var(--app-border-strong);
-  border-radius: var(--kern-metric-border-radius-default, 4px);
+  border-radius: 4px;
+  color: var(--app-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  padding: 0 0.35rem;
+}
+
+.link-button {
+  border: 0;
+  background: none;
+  color: var(--app-primary);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.link-button:disabled {
+  color: var(--app-muted);
+  cursor: default;
+  text-decoration: none;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.notice {
+  border-left: 4px solid var(--app-warning);
+  background: var(--app-warning-soft);
+  font-size: var(--text-small);
+  padding: 0.6rem 0.75rem;
+}
+
+.notice--error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  border-color: var(--app-danger);
+  background: var(--app-danger-soft);
+}
+
+.attribution {
+  color: var(--app-muted);
+}
+
+.status-toast {
+  position: fixed;
+  bottom: 1.5rem;
+  left: 50%;
+  z-index: 5;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  transform: translateX(-50%);
+}
+
+.status-toast > p {
+  border-radius: var(--radius);
+  background: var(--app-ink);
+  box-shadow: var(--app-shadow);
+  color: var(--app-panel);
+  padding: 0.75rem 1rem;
+}
+
+.kern-form-input__input,
+.kern-form-input__select {
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--radius);
   background-color: var(--app-panel);
   color: var(--app-ink);
-  min-height: 2.75rem;
 }
 
+/* Plain fields for tight spots, where KERN's labelled ones do not fit. */
+.field {
+  min-width: 0;
+  height: 2.5rem;
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--radius);
+  background: var(--app-panel);
+  color: var(--app-ink);
+  font: inherit;
+  font-size: var(--text-small);
+  padding-inline: 0.6rem;
+}
+
+.field::placeholder,
 .kern-form-input__input::placeholder {
   color: var(--app-muted);
   opacity: 1;
 }
 
-.kern-form-input__input:focus,
-.kern-form-input__select:focus {
-  border-color: transparent;
-  background-color: var(--app-panel);
-  color: var(--app-ink);
-  outline: 4px solid var(--app-focus);
-  outline-offset: 2px;
+/* ---- Own data and help -------------------------------------------------- */
+
+.source-list,
+.link-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
 }
 
-.kern-btn--secondary,
-.kern-btn--tertiary {
-  color: var(--app-primary);
+.source-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  overflow-wrap: anywhere;
 }
 
-.kern-btn[hidden] {
-  display: none;
+.help-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding-left: 1.4rem;
 }
 
-[hidden] {
-  display: none;
+.help-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 
-/* ---- Responsive: stack panels for narrow viewports -------------------- */
+.help-list dt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
 
-@media (max-width: 760px) {
-  .overlay-layer {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto auto 1fr auto;
-    /* biome-ignore-start lint/correctness/noInvalidGridAreas: Biome 2.6.2 miscounts hyphenated area names; each row has one cell. */
-    grid-template-areas:
-      "top-right"
-      "top-left"
-      "top-center"
-      "bottom-left";
-    /* biome-ignore-end lint/correctness/noInvalidGridAreas: End grid area workaround. */
-    gap: var(--kern-metric-space-small, 8px);
-    padding: var(--kern-metric-space-small, 8px);
+@media (min-width: 640px) {
+  .help-list > div {
+    display: grid;
+    grid-template-columns: 11rem 1fr;
+    gap: 1rem;
   }
 
-  .overlay-slot--top-left,
-  .overlay-slot--top-right,
-  .overlay-slot--top-center,
-  .overlay-slot--bottom-left {
-    justify-self: stretch;
-  }
-
-  .overlay-slot--top-right {
-    justify-self: end;
-  }
-
-  .overlay-panel {
-    width: 100%;
+  .help-list dt {
+    align-self: start;
   }
 }

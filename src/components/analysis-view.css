@@ -1,0 +1,192 @@
+.analysis {
+  display: flex;
+  max-width: 60rem;
+  flex-direction: column;
+  gap: 2.5rem;
+  padding: 1.5rem 1.5rem 4rem;
+}
+
+.analysis__section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+
+.analysis__section > p {
+  max-width: 42rem;
+  color: var(--app-muted);
+  font-size: var(--text-small);
+}
+
+.analysis__section > .link-button {
+  align-self: flex-start;
+}
+
+.analysis__columns {
+  display: grid;
+  gap: 2.5rem;
+}
+
+[data-state="same"] {
+  --state-color: var(--bucket-matched);
+}
+
+[data-state="missing"] {
+  --state-color: var(--bucket-needsTagging);
+}
+
+[data-state="differs"] {
+  --state-color: var(--bucket-valueConflicts);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  font-size: var(--text-small);
+  list-style: none;
+  padding: 0;
+}
+
+.chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.chart-legend span {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+  background: var(--state-color);
+}
+
+.stat-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-small);
+}
+
+.stat-table :is(th, td) {
+  border-bottom: 1px solid var(--app-border-soft);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  padding: 0.5rem 0 0.5rem 0.75rem;
+  text-align: right;
+}
+
+.stat-table thead th {
+  color: var(--app-muted);
+  vertical-align: bottom;
+}
+
+.stat-table tbody th {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.stat-table th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.stat-table small {
+  display: block;
+  color: var(--app-muted);
+  font-family: "Fira Sans", system-ui, sans-serif;
+  font-size: 0.8125rem;
+}
+
+.stat-table__bar {
+  width: 45%;
+}
+
+.agreement-bar {
+  display: flex;
+  height: 0.75rem;
+  gap: 2px;
+}
+
+.agreement-bar > span {
+  min-width: 3px;
+  flex-basis: 0;
+  background: var(--state-color);
+}
+
+.bar-list__track > span {
+  display: block;
+  height: 0.75rem;
+  border-radius: 0 4px 4px 0;
+  background: var(--app-primary);
+  opacity: 0.8;
+}
+
+.agreement-bar > span:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.bar-list {
+  display: grid;
+  font-size: var(--text-small);
+  grid-template-columns: fit-content(45%) minmax(3rem, 1fr) auto;
+  list-style: none;
+  padding: 0;
+  row-gap: 0.4rem;
+}
+
+.bar-list li {
+  display: grid;
+  align-items: center;
+  column-gap: 0.75rem;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.bar-list__label {
+  overflow-wrap: anywhere;
+}
+
+.bar-list__label small {
+  color: var(--app-muted);
+  font-family: var(--font-mono);
+  margin-left: 0.4rem;
+}
+
+.bar-list__value {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.radius-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.radius-form input {
+  width: 7rem;
+  min-height: 2.75rem;
+  font: inherit;
+  padding-inline: 0.75rem;
+}
+
+@container (min-width: 44rem) {
+  .analysis__columns {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Too narrow for bar and numbers side by side: the numbers carry the table. */
+@container (max-width: 29.99rem) {
+  .stat-table__bar,
+  .stat-table thead th:nth-child(2) {
+    display: none;
+  }
+}
+
+.workspace__analysis {
+  container-type: inline-size;
+}

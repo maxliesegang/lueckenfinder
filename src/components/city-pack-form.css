@@ -1,11 +1,3 @@
-.dialog-section-divider {
-  width: 100%;
-  height: 0;
-  margin-block: var(--kern-metric-space-default, 16px);
-  border: 0;
-  border-top: 1px solid var(--kern-color-neutral-200, #e5e7eb);
-}
-
 .city-pack-form {
   display: flex;
   flex-direction: column;
@@ -16,7 +8,7 @@
 .city-pack-form .city-pack-form__explainer {
   margin: 0;
   font-size: var(--kern-font-size-14, 0.875rem);
-  color: var(--kern-color-neutral-600, #4b5563);
+  color: var(--app-muted);
 }
 
 .city-pack-form .city-pack-form__row {
@@ -47,7 +39,7 @@
   justify-content: space-between;
   gap: var(--kern-metric-space-small, 8px);
   padding-block: var(--kern-metric-space-xsmall, 4px);
-  border-top: 1px solid var(--kern-color-neutral-200, #e5e7eb);
+  border-top: 1px solid var(--app-border);
 }
 
 .city-pack-form .city-pack-form__name {

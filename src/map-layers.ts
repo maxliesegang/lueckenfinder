@@ -1,275 +1,194 @@
-import type {
-  CircleLayerSpecification,
-  ExpressionSpecification,
-  LineLayerSpecification,
-} from "maplibre-gl";
-import {
-  isResultBucketId,
-  RESULT_BUCKETS,
-  type ResultBucketId,
-} from "./result-buckets";
-import type { DatasetPoint, PointMatch } from "./types";
+import type { CircleLayerSpecification, LineLayerSpecification } from "maplibre-gl";
+import type { Finding } from "./findings";
+import { RESULT_BUCKET_IDS, RESULT_BUCKETS } from "./result-buckets";
+import type { ResolvedTheme } from "./theme";
+import type { DatasetPoint } from "./types";
 
-/** Buckets whose entries are official/OSM pairs, drawn with a connecting line. */
-export const PAIR_BUCKET_IDS = [
+export const FINDINGS_SOURCE = "src-findings";
+/** The OSM end of a pair whose official end is the finding's own marker. */
+export const OSM_ENDS_SOURCE = "src-osm-ends";
+export const PAIR_LINES_SOURCE = "src-pair-lines";
+export const SELECTION_SOURCE = "src-selection";
+
+export const FINDINGS_LAYER = "lyr-findings";
+export const OSM_ENDS_LAYER = "lyr-osm-ends";
+export const CLICKABLE_LAYERS = [FINDINGS_LAYER, OSM_ENDS_LAYER];
+
+/** Pairs lie metres apart, so below street level both ends are one blob. */
+const PAIR_MIN_ZOOM = 14.5;
+
+type MapLayer = CircleLayerSpecification | LineLayerSpecification;
+type Expression = NonNullable<
+  NonNullable<CircleLayerSpecification["paint"]>["circle-color"]
+>;
+
+/**
+ * Markers are drawn in this order, so what needs attention covers what does
+ * not where they overlap.
+ */
+const DRAW_ORDER = [
   "matched",
-  "needsTagging",
-  "valueConflicts",
-] as const satisfies readonly ResultBucketId[];
-
-export type PairBucketId = (typeof PAIR_BUCKET_IDS)[number];
-
-/** Popup target of the hollow marker drawn at a pair's OSM end. */
-export type PairOsmTargetId =
-  "matched-osm" | "needs-tagging-osm" | "value-conflicts-osm";
-
-export type MapPopupTargetId = ResultBucketId | PairOsmTargetId;
-
-interface BaseLayerDescriptor {
-  sourceId: string;
-  layerId: string;
-  targetId: MapPopupTargetId | null;
-  visibilityBucket: ResultBucketId | null;
-}
-
-export interface CircleLayerDescriptor extends BaseLayerDescriptor {
-  type: "circle";
-  paint: NonNullable<CircleLayerSpecification["paint"]>;
-}
-
-export interface LineLayerDescriptor extends BaseLayerDescriptor {
-  type: "line";
-  paint: NonNullable<LineLayerSpecification["paint"]>;
-}
-
-export type MapLayerDescriptor = CircleLayerDescriptor | LineLayerDescriptor;
-
-interface BucketLayerDescriptor<Id extends ResultBucketId> {
-  primary: CircleLayerDescriptor & { targetId: Id };
-  companions: readonly MapLayerDescriptor[];
-}
-
-type BucketLayerRegistry = {
-  [Id in ResultBucketId]: BucketLayerDescriptor<Id>;
-};
-
-// Zoom-scaled marker radii so points read well at "map-first" scale: small
-// when zoomed out so dense clusters stay legible, larger when zoomed in.
-const MARKER_RADIUS: ExpressionSpecification = [
-  "interpolate",
-  ["linear"],
-  ["zoom"],
-  8,
-  4,
-  12,
-  7,
-  16,
-  11,
-];
-
-// The selection ring sits a few pixels outside whichever marker is active.
-const SELECTED_RADIUS: ExpressionSpecification = [
-  "interpolate",
-  ["linear"],
-  ["zoom"],
-  8,
-  8,
-  12,
-  12,
-  16,
-  17,
-];
-
-/** The hollow OSM-end marker and connecting line every pair bucket draws. */
-export interface PairCompanionLayers {
-  osm: CircleLayerDescriptor & { targetId: PairOsmTargetId };
-  lines: LineLayerDescriptor;
-}
-
-export const PAIR_COMPANION_LAYERS = {
-  matched: pairCompanions("matched", "matched-osm", "match-lines"),
-  needsTagging: pairCompanions(
-    "needsTagging",
-    "needs-tagging-osm",
-    "needs-tagging-lines",
-  ),
-  valueConflicts: pairCompanions(
-    "valueConflicts",
-    "value-conflicts-osm",
-    "value-conflicts-lines",
-  ),
-} as const satisfies Record<PairBucketId, PairCompanionLayers>;
-
-const pairCompanionList = PAIR_BUCKET_IDS.map((id) => PAIR_COMPANION_LAYERS[id]);
-
-const selected = {
-  sourceId: "src-selected",
-  layerId: "lyr-selected",
-  type: "circle",
-  targetId: null,
-  visibilityBucket: null,
-  paint: {
-    "circle-radius": SELECTED_RADIUS,
-    "circle-color": "transparent",
-    "circle-stroke-width": 3,
-    "circle-stroke-color": "#1a1a2e",
-    "circle-stroke-opacity": 0.9,
-  },
-} satisfies CircleLayerDescriptor;
-
-export const MAP_RESULT_BUCKET_ORDER = [
   "onlyInOsm",
-  "matched",
   "valueConflicts",
-  "missingInOsm",
   "needsTagging",
-] as const satisfies readonly ResultBucketId[];
+  "missingInOsm",
+] as const;
 
-export const RESULT_BUCKET_LAYER_REGISTRY = {
-  onlyInOsm: { primary: solidPointLayer("onlyInOsm"), companions: [] },
-  matched: {
-    primary: solidPointLayer("matched"),
-    companions: companionsOf("matched"),
-  },
-  valueConflicts: {
-    primary: solidPointLayer("valueConflicts"),
-    companions: companionsOf("valueConflicts"),
-  },
-  missingInOsm: { primary: solidPointLayer("missingInOsm"), companions: [] },
-  needsTagging: {
-    primary: solidPointLayer("needsTagging"),
-    companions: companionsOf("needsTagging"),
-  },
-} as const satisfies BucketLayerRegistry;
-
-export const INTERACTIVE_MAP_LAYER_DESCRIPTORS = [
-  ...MAP_RESULT_BUCKET_ORDER.map((id) => RESULT_BUCKET_LAYER_REGISTRY[id].primary),
-  ...pairCompanionList.map((layers) => layers.osm),
-] as const satisfies readonly CircleLayerDescriptor[];
-
-export const MAP_OVERLAY_LAYER_DESCRIPTORS = [
-  ...pairCompanionList.map((layers) => layers.lines),
-  ...pairCompanionList.map((layers) => layers.osm),
-  selected,
-  ...MAP_RESULT_BUCKET_ORDER.map((id) => RESULT_BUCKET_LAYER_REGISTRY[id].primary),
-] as const satisfies readonly MapLayerDescriptor[];
-
-export const SELECTED_LAYER = selected;
-
-export function layerDescriptorForPopupTarget(
-  targetId: MapPopupTargetId,
-): CircleLayerDescriptor {
-  const descriptor = INTERACTIVE_MAP_LAYER_DESCRIPTORS.find(
-    (candidate) => candidate.targetId === targetId,
-  );
-  if (!descriptor) {
-    throw new Error(`No map layer descriptor for target: ${targetId}`);
-  }
-  return descriptor;
+function bucketColor(theme: ResolvedTheme): Expression {
+  return [
+    "match",
+    ["get", "bucket"],
+    ...RESULT_BUCKET_IDS.flatMap((id) => [id, RESULT_BUCKETS[id].color[theme]]),
+    "#888888",
+  ] as unknown as Expression;
 }
 
-export function layerIdsForVisibilityTarget(id: string): readonly string[] {
-  if (!isResultBucketId(id)) return [`lyr-${id}`];
-  const descriptor = RESULT_BUCKET_LAYER_REGISTRY[id];
+export function overlayLayers(theme: ResolvedTheme): MapLayer[] {
+  const surface = theme === "dark" ? "#0c0d14" : "#ffffff";
+  const ink = theme === "dark" ? "#ffffff" : "#131525";
   return [
-    descriptor.primary.layerId,
-    ...descriptor.companions.map((companion) => companion.layerId),
+    {
+      id: "lyr-pair-lines",
+      type: "line",
+      source: PAIR_LINES_SOURCE,
+      minzoom: PAIR_MIN_ZOOM,
+      paint: { "line-color": bucketColor(theme), "line-width": 2 },
+    },
+    {
+      id: OSM_ENDS_LAYER,
+      type: "circle",
+      source: OSM_ENDS_SOURCE,
+      minzoom: PAIR_MIN_ZOOM,
+      paint: {
+        "circle-radius": 6,
+        "circle-color": surface,
+        "circle-stroke-width": 3,
+        "circle-stroke-color": bucketColor(theme),
+      },
+    },
+    {
+      id: FINDINGS_LAYER,
+      type: "circle",
+      source: FINDINGS_SOURCE,
+      layout: { "circle-sort-key": ["get", "order"] },
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3.5, 13, 6, 17, 10],
+        "circle-color": bucketColor(theme),
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 10, 1, 13, 2],
+        "circle-stroke-color": surface,
+      },
+    },
+    {
+      id: "lyr-selection-line",
+      type: "line",
+      source: SELECTION_SOURCE,
+      filter: ["==", ["geometry-type"], "LineString"],
+      paint: { "line-color": ink, "line-width": 2, "line-dasharray": [2, 1.5] },
+    },
+    {
+      id: "lyr-selection-ring",
+      type: "circle",
+      source: SELECTION_SOURCE,
+      filter: ["==", ["geometry-type"], "Point"],
+      paint: {
+        "circle-radius": ["match", ["get", "role"], "main", 15, 11],
+        "circle-color": "transparent",
+        "circle-stroke-width": ["match", ["get", "role"], "main", 3.5, 2],
+        "circle-stroke-color": ink,
+      },
+    },
   ];
 }
 
-export function pointsToFeatureCollection(
-  points: readonly DatasetPoint[],
-  renderVersion = 0,
-): GeoJSON.FeatureCollection<GeoJSON.Point> {
+export function findingFeatures(
+  findings: readonly Finding[],
+): GeoJSON.FeatureCollection {
+  return collection(
+    findings.map((finding) => pointFeature(finding.point, markerProperties(finding))),
+  );
+}
+
+export function osmEndFeatures(
+  findings: readonly Finding[],
+): GeoJSON.FeatureCollection {
+  return collection(
+    findings.flatMap((finding) =>
+      finding.pair ? [pointFeature(finding.pair.osm, markerProperties(finding))] : [],
+    ),
+  );
+}
+
+export function pairLineFeatures(
+  findings: readonly Finding[],
+): GeoJSON.FeatureCollection {
+  return collection(
+    findings.flatMap((finding) =>
+      finding.pair
+        ? [
+            lineFeature(finding.pair.official, finding.pair.osm, {
+              bucket: finding.bucket,
+            }),
+          ]
+        : [],
+    ),
+  );
+}
+
+/** The points a selected finding is about; the first is the finding itself. */
+export function selectionPoints(finding: Finding): DatasetPoint[] {
+  const other = finding.pair?.osm ?? finding.nearest?.osm;
+  return other ? [finding.point, other] : [finding.point];
+}
+
+export function selectionFeatures(
+  finding: Finding | undefined,
+): GeoJSON.FeatureCollection {
+  if (!finding) return collection([]);
+  const [main, other] = selectionPoints(finding);
+  const features: GeoJSON.Feature[] = [pointFeature(main, { role: "main" })];
+  if (other) {
+    features.push(pointFeature(other, { role: "other" }), lineFeature(main, other, {}));
+  }
+  return collection(features);
+}
+
+function markerProperties(finding: Finding): GeoJSON.GeoJsonProperties {
   return {
-    type: "FeatureCollection",
-    features: points.map((point, index) => ({
-      type: "Feature",
-      id: index,
-      geometry: {
-        type: "Point",
-        coordinates: [point.lon, point.lat],
-      },
-      properties: { idx: index, renderVersion },
-    })),
+    id: finding.id,
+    bucket: finding.bucket,
+    order: DRAW_ORDER.indexOf(finding.bucket),
   };
 }
 
-export function pointMatchesToLineFeatureCollection(
-  pairs: readonly PointMatch[],
-): GeoJSON.FeatureCollection<GeoJSON.LineString> {
+function collection(features: GeoJSON.Feature[]): GeoJSON.FeatureCollection {
+  return { type: "FeatureCollection", features };
+}
+
+function pointFeature(
+  point: DatasetPoint,
+  properties: GeoJSON.GeoJsonProperties,
+): GeoJSON.Feature<GeoJSON.Point> {
   return {
-    type: "FeatureCollection",
-    features: pairs.map((pair) => ({
-      type: "Feature",
-      geometry: {
-        type: "LineString",
-        coordinates: [
-          [pair.official.lon, pair.official.lat],
-          [pair.osm.lon, pair.osm.lat],
-        ],
-      },
-      properties: {},
-    })),
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [point.lon, point.lat] },
+    properties,
   };
 }
 
-function solidPointLayer<Id extends ResultBucketId>(
-  id: Id,
-): CircleLayerDescriptor & { targetId: Id } {
+function lineFeature(
+  from: DatasetPoint,
+  to: DatasetPoint,
+  properties: GeoJSON.GeoJsonProperties,
+): GeoJSON.Feature<GeoJSON.LineString> {
   return {
-    sourceId: `src-${id}`,
-    layerId: `lyr-${id}`,
-    type: "circle",
-    targetId: id,
-    visibilityBucket: id,
-    paint: {
-      "circle-radius": MARKER_RADIUS,
-      "circle-color": RESULT_BUCKETS[id].color,
-      "circle-opacity": 0.92,
-      "circle-stroke-width": 2,
-      "circle-stroke-color": "#ffffff",
+    type: "Feature",
+    geometry: {
+      type: "LineString",
+      coordinates: [
+        [from.lon, from.lat],
+        [to.lon, to.lat],
+      ],
     },
-  };
-}
-
-function companionsOf(id: PairBucketId): readonly MapLayerDescriptor[] {
-  const layers = PAIR_COMPANION_LAYERS[id];
-  return [layers.osm, layers.lines];
-}
-
-function pairCompanions(
-  bucket: PairBucketId,
-  osmSlug: PairOsmTargetId,
-  linesSlug: string,
-): PairCompanionLayers {
-  const color = RESULT_BUCKETS[bucket].color;
-  return {
-    osm: {
-      sourceId: `src-${osmSlug}`,
-      layerId: `lyr-${osmSlug}`,
-      type: "circle",
-      targetId: osmSlug,
-      visibilityBucket: bucket,
-      paint: {
-        "circle-radius": MARKER_RADIUS,
-        "circle-color": "#ffffff",
-        "circle-opacity": 0.85,
-        "circle-stroke-width": 2.5,
-        "circle-stroke-color": color,
-      },
-    },
-    lines: {
-      sourceId: `src-${linesSlug}`,
-      layerId: `lyr-${linesSlug}`,
-      type: "line",
-      targetId: null,
-      visibilityBucket: bucket,
-      paint: {
-        "line-color": color,
-        "line-width": 1.5,
-        "line-opacity": 0.55,
-      },
-    },
+    properties,
   };
 }
