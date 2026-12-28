@@ -80,7 +80,7 @@ missing. What changes is the reading of the leftovers: those extra OSM objects
 are what should be there, so the app stops presenting them as findings and hides
 their markers by default. Left unsaid, a city-scale dataset can bury the buckets
 that matter under hundreds of correct objects, and people learn to ignore the
-whole panel.
+whole list.
 
 Prefer fixing this in the selector where the tags actually distinguish the two
 populations — `exhaustive: false` is for when they do not. Note that narrowing a
@@ -128,8 +128,8 @@ spaces and table-tennis tables use 30 m for that reason.
 
 Set it on the topic when it follows from the kind of object, on the dataset
 when it follows from one source's precision. Pairs in the outer half of the
-radius are flagged in their popup, which is the quickest way to check a
-radius against real data.
+radius are flagged in their details, and the analysis view shows how all
+distances are distributed — the quickest way to check a radius against real data.
 
 ## Topics
 

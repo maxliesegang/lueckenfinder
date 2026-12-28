@@ -24,7 +24,10 @@
 - `src/dataset-criteria.ts` owns the OSM side of a dataset (selectors, raw queries, tag mapping) and how a topic's criteria merge with a dataset's own. `src/topics.ts` loads `presets/topics.json`, the shipped catalog of reusable criteria that city packs reference by `topic`. Topics are resolved at parse time, so stored and shared payloads stay fully expanded and topic-unaware.
 - `src/comparison.ts`, `src/matching.ts`, and `src/conflate.ts` contain the main comparison and result-classification logic. The comparison cache keys official data per dataset but Overpass responses by request — resolved query plus grid-snapped extent — so datasets asking OSM the same question of the same city share one response.
 - `src/boundary.ts` fetches a city's boundary relation through `fetchOverpass` (the shared endpoint fallback in `src/overpass.ts`) and tests containment; OSM points carry `bounds` for ways and relations, and `distanceToObjectMeters` in `src/geo.ts` is the one distance matching and nearest-candidate search use.
-- `src/map.ts` and `src/map-layers.ts` own MapLibre rendering and layer state.
+- `src/route.ts` maps pages to query parameters; every view, down to a selected finding, must stay linkable. `src/app.tsx` picks the page; pages live in `src/components/*-page.tsx`.
+- `src/findings.ts` flattens a result into the one list that the UI, the map, and `src/export.ts` share, so filters apply to all three alike. Finding ids derive from the official position or OSM reference and must stay stable across reruns. `src/analysis.ts` holds the figures of the analysis view.
+- `src/check-queue.ts` runs comparisons one at a time (public Overpass instances allow little more); `src/hooks/use-checks.ts` owns their state. `src/check-summaries.ts` stores the overview's last counts.
+- `src/map.ts` and `src/map-layers.ts` own MapLibre rendering. Findings and the selection flow in, clicks flow out as finding ids; details render in React, not in map popups. Bucket colours live in `src/result-buckets.ts` and are mirrored in `src/style.css` (a test compares them); keep them distinguishable for colour-blind users.
 
 ## Dataset Rules
 

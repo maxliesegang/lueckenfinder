@@ -19,10 +19,25 @@ That last bucket only carries meaning when the official source lists *every*
 object of its kind. Many do not: a city publishes its own car parks while OSM
 also holds the supermarket's. Such a dataset says `"exhaustive": false`, and the
 app then presents those OSM objects as expected rather than as findings — hidden
-on the map by default, and labelled instead of asking for a review.
+by default, and labelled instead of asking for a review.
 
 Nothing is edited automatically and nothing is marked "done". The app only
 produces suggestions; a human verifies and edits OSM.
+
+## Using the app
+
+- **Overview** lists a city's datasets with how much of each is in OSM and what
+  is open. *Compare all* works through them one at a time.
+- **A dataset** opens with its findings as a list beside a map. Filter by result,
+  search, or sort by distance from where you are; each finding shows both sources
+  side by side and links to iD, JOSM and directions.
+- **Analysis**, the dataset's second view, shows how often OSM agrees per tag, how
+  far apart the positions lie, gaps per district, and which fields either source
+  fills. It also holds the match radius, the CSV and GeoJSON export, and the query
+  for Overpass Turbo.
+- **My data** adds your own datasets and city packs; **Help** explains the results.
+
+Every view has its own URL, down to a single finding, so it can be shared.
 
 ## Tech stack
 
@@ -31,10 +46,11 @@ produces suggestions; a human verifies and edits OSM.
 - **Kern UX** (`@kern-ux/native` + `@kern-ux-annex/kern-react-kit`) — design system.
 - **MapLibre GL JS** — map rendering.
 - **Flatbush** — spatial index for fast nearest-neighbour matching.
-- No backend. The only persisted state is your **custom dataset mappings**
-  (in `localStorage`), or a shareable URL hash.
+- No backend. Your **custom dataset mappings**, imported cities, settings and the
+  counts of each dataset's last comparison stay in `localStorage`; a mapping can
+  also travel in a shareable URL hash.
 - **English and German UI** — selected automatically from the browser language
-  and changeable from the app header.
+  and changeable in the settings.
 
 ## Run locally
 
@@ -62,7 +78,7 @@ caches preset data, and deploys to Pages on push and weekly.
 
 ## Cities
 
-The app shows one city at a time, picked in the control panel. The choice is
+The app shows one city at a time, picked on the overview. The choice is
 remembered and reflected in the URL (`?city=karlsruhe`), so a link can open the
 app on a specific city. Selecting a city sets the initial map view and narrows
 the dataset list; your own custom datasets stay visible in every city.
@@ -84,7 +100,7 @@ city plus its datasets — and there are three ways to use one, in increasing
 order of effort:
 
 1. **Import it in the app.** Host the JSON anywhere CORS-enabled and paste its
-   URL into *Add source → Import a city*, or open
+   URL into *My data → Import a city*, or open
    `?pack=https://example.org/my-city.json` to load it for one visit and be
    offered the chance to keep it. Nothing is forked, built, or reviewed.
 2. **Open a pull request** against [`presets/`](presets/) so your city ships
@@ -287,8 +303,13 @@ src/
   overpass.ts            cancellable Overpass client
   validation.ts          shared runtime type guards for external data
   result-buckets.ts      shared bucket metadata
-  summary.ts             result summary rendering
-  popups.ts              map popup content
+  route.ts               pages and their URLs
+  findings.ts            result as one list: ids, titles, filter, sorting
+  detail-fields.ts       readable names and values of source fields and tags
+  analysis.ts            figures of the analysis view
+  export.ts              CSV and GeoJSON export
+  check-queue.ts         one-at-a-time order of comparisons
+  check-summaries.ts     remembered counts per dataset
   map.ts, map-layers.ts  MapLibre state and layer rendering
   i18n.ts                English/German strings
   presets.ts             shipped city packs, validated at load
@@ -307,13 +328,13 @@ tests/
 
 ## Notes
 
-- The dev map uses raw OSM raster tiles. For production, switch `RASTER_STYLE`
+- The dev map uses raw OSM raster tiles. For production, switch `MAP_STYLE`
   in `src/map.ts` to a proper vector tile provider to respect the OSM tile
   usage policy.
 - JOSM deep links require JOSM running with Remote Control enabled.
-- The results legend shows when the OSM data was last updated on the Overpass
+- Below the list, a dataset shows when the OSM data was last updated on the Overpass
   server and when the official data was fetched. Overpass responses are reused
-  for the rest of the session; **Refetch OSM data** asks again, which is how a
+  for the rest of the session; **Reload OSM data** asks again, which is how a
   fix you just made shows up (Overpass usually lags OSM by a minute or two).
 
 ## License
