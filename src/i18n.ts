@@ -232,6 +232,29 @@ const en = {
   "popup.nearest.criteria":
     "within the radius, but it does not meet this dataset's criteria — check its tags.",
   "popup.noNearest": "No OSM object from this comparison nearby.",
+  "field.access": "Access",
+  "field.brand": "Brand",
+  "field.capacity": "Capacity",
+  "field.category": "Category",
+  "field.coordinates": "Coordinates",
+  "field.covered": "Covered",
+  "field.description": "Description",
+  "field.email": "Email",
+  "field.fee": "Fee",
+  "field.name": "Name",
+  "field.note": "Note",
+  "field.openingHours": "Opening hours",
+  "field.operator": "Operator",
+  "field.parking": "Parking type",
+  "field.phone": "Phone",
+  "field.reference": "Reference",
+  "field.type": "Type",
+  "field.website": "Website",
+  "field.wheelchair": "Wheelchair",
+  "field.maxheight": "Max. height",
+  "field.district": "District",
+  "value.yes": "yes",
+  "value.no": "no",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -440,6 +463,29 @@ const de: Record<TranslationKey, string> = {
   "popup.nearest.criteria":
     "innerhalb des Radius, erfüllt aber nicht die Kriterien dieses Datensatzes — Tags prüfen.",
   "popup.noNearest": "Kein OSM-Objekt aus diesem Abgleich in der Nähe.",
+  "field.access": "Zugang",
+  "field.brand": "Marke",
+  "field.capacity": "Kapazität",
+  "field.category": "Kategorie",
+  "field.coordinates": "Koordinaten",
+  "field.covered": "Überdacht",
+  "field.description": "Beschreibung",
+  "field.email": "E-Mail",
+  "field.fee": "Gebühr",
+  "field.name": "Name",
+  "field.note": "Hinweis",
+  "field.openingHours": "Öffnungszeiten",
+  "field.operator": "Betreiber",
+  "field.parking": "Bauart",
+  "field.phone": "Telefon",
+  "field.reference": "Referenz",
+  "field.type": "Typ",
+  "field.website": "Website",
+  "field.wheelchair": "Rollstuhl",
+  "field.maxheight": "Max. Höhe",
+  "field.district": "Stadtteil",
+  "value.yes": "ja",
+  "value.no": "nein",
 };
 
 const TRANSLATED_MESSAGES: Partial<Record<string, TranslationKey>> = {
@@ -520,6 +566,12 @@ export function formatDateTime(iso: string): string {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(iso));
+}
+
+export function formatDate(iso: string): string {
+  return new Intl.DateTimeFormat(getLanguage(), { dateStyle: "medium" }).format(
+    new Date(iso),
+  );
 }
 
 export function translateMessage(message: string): string {

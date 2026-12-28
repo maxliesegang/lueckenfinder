@@ -121,3 +121,18 @@ export function filterAndSortDatasets(
     )
     .sort((a, b) => a.label.localeCompare(b.label, locale));
 }
+
+/**
+ * A dataset's name without the city it is listed under: "Spielplätze Karlsruhe"
+ * is just "Spielplätze" on Karlsruhe's own page.
+ */
+export function shortDatasetLabel(
+  dataset: Pick<Dataset, "label" | "cityId">,
+  city: { id: string; name: string } | undefined,
+): string {
+  const { label } = dataset;
+  if (!city || dataset.cityId !== city.id || !label.endsWith(` ${city.name}`)) {
+    return label;
+  }
+  return label.slice(0, -city.name.length).trim() || label;
+}

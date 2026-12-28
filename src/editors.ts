@@ -1,6 +1,7 @@
+import { buildQueryPlan } from "./dataset-query";
 import { metersToDegrees } from "./geo";
 import { expectedTags } from "./tag-matching";
-import type { Dataset, DatasetPoint } from "./types";
+import type { Dataset, DatasetDefinition, DatasetPoint } from "./types";
 
 /** Open the location in the iD editor (centred; user surveys & maps). */
 export function idEditLink(point: DatasetPoint): string {
@@ -48,4 +49,26 @@ export function josmZoomLink(point: DatasetPoint, radiusM = 60): string {
     bottom: String(point.lat - dLat),
   });
   return `http://127.0.0.1:8111/load_and_zoom?${params.toString()}`;
+}
+
+/** Directions to a place, for checking it on site. */
+export function routeLink(point: DatasetPoint): string {
+  return `https://www.openstreetmap.org/directions?to=${point.lat}%2C${point.lon}`;
+}
+
+/**
+ * The dataset's OSM query in Overpass Turbo, which fills `{{bbox}}` with its
+ * own map view — so the link also carries where that view should be.
+ */
+export function overpassTurboLink(
+  dataset: DatasetDefinition,
+  view: { latitude: number; longitude: number; zoom: number },
+): string {
+  const { query, broadQuery } = buildQueryPlan(dataset);
+  const statements = [query, broadQuery].filter(Boolean).join("\n");
+  const params = new URLSearchParams({
+    Q: `[out:json][timeout:60];\n(\n${statements}\n);\nout center;`,
+    C: `${view.latitude};${view.longitude};${view.zoom}`,
+  });
+  return `https://overpass-turbo.eu/?${params.toString()}`;
 }
