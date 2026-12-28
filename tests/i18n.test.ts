@@ -35,6 +35,15 @@ test("numbers and known domain messages follow the selected language", () => {
     "Die amtlichen GeoJSON-Daten sind ungültig.",
   );
 
+  assert.equal(
+    translateMessage(errors.officialRequestFailed(404)),
+    "Die amtliche Quelle hat mit dem Status 404 geantwortet.",
+  );
+  assert.match(
+    translateMessage("Invalid WGS84 coordinate at GeoJSON feature 0"),
+    /EPSG:4326/,
+  );
+
   setLanguage("en");
 });
 

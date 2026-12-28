@@ -6,11 +6,14 @@ import {
   BROAD_QUERY_FAILED,
   CLIPBOARD_UNAVAILABLE,
   DATASET_INVALID,
-  OFFICIAL_GEOJSON_UNAVAILABLE,
   OFFICIAL_NO_FEATURES,
   OFFICIAL_NO_POINTS,
   OFFICIAL_NOT_FEATURE_COLLECTION,
+  OFFICIAL_NOT_JSON,
+  OFFICIAL_TIMEOUT,
+  OFFICIAL_TOO_LARGE,
   OFFICIAL_TRUNCATED,
+  OFFICIAL_UNREACHABLE,
   OVERPASS_INVALID_RESPONSE,
   OVERPASS_TIMEOUT,
 } from "./errors";
@@ -137,8 +140,16 @@ const en = {
   "error.clipboard": "Clipboard access is not available in this browser.",
   "error.matchRadius": "Match radius must be between 1 and 2,000 metres.",
   "error.noOfficialPoints": "Official dataset has no valid points.",
-  "error.officialGeojson":
-    "Could not load valid official GeoJSON. If this is a custom source, the server may not allow direct browser access (CORS).",
+  "error.officialUnreachable":
+    "The official source could not be reached. If this is a custom source, the server may not allow direct browser access (CORS).",
+  "error.officialRequest": "The official source answered with status {{status}}.",
+  "error.officialTimeout": "The official source took too long to answer.",
+  "error.officialTooLarge":
+    "The official dataset is too large to compare in the browser.",
+  "error.officialNotJson":
+    "The official source did not return JSON. Check that the URL requests GeoJSON.",
+  "error.officialNotWgs84":
+    "The official data contains coordinates that are not WGS84 longitude/latitude (EPSG:4326). Request that coordinate system from the source.",
   "error.invalidOfficialData": "The official GeoJSON data is invalid.",
   "error.invalidOsmData": "OpenStreetMap returned invalid data.",
   "error.overpassReturned": "Overpass returned {{status}}.",
@@ -336,8 +347,17 @@ const de: Record<TranslationKey, string> = {
     "Der Zugriff auf die Zwischenablage ist in diesem Browser nicht verfügbar.",
   "error.matchRadius": "Der Abgleichradius muss zwischen 1 und 2.000 Metern liegen.",
   "error.noOfficialPoints": "Der amtliche Datensatz enthält keine gültigen Punkte.",
-  "error.officialGeojson":
-    "Es konnte kein gültiges amtliches GeoJSON geladen werden. Bei einer eigenen Quelle erlaubt der Server möglicherweise keinen direkten Browserzugriff (CORS).",
+  "error.officialUnreachable":
+    "Die amtliche Quelle ist nicht erreichbar. Bei einer eigenen Quelle erlaubt der Server möglicherweise keinen direkten Browserzugriff (CORS).",
+  "error.officialRequest":
+    "Die amtliche Quelle hat mit dem Status {{status}} geantwortet.",
+  "error.officialTimeout": "Die amtliche Quelle hat zu lange nicht geantwortet.",
+  "error.officialTooLarge":
+    "Der amtliche Datensatz ist zu groß für einen Abgleich im Browser.",
+  "error.officialNotJson":
+    "Die amtliche Quelle hat kein JSON geliefert. Bitte prüfen, ob die URL GeoJSON anfordert.",
+  "error.officialNotWgs84":
+    "Die amtlichen Daten enthalten Koordinaten, die keine WGS84-Längen-/Breitengrade (EPSG:4326) sind. Bitte dieses Koordinatensystem bei der Quelle anfordern.",
   "error.invalidOfficialData": "Die amtlichen GeoJSON-Daten sind ungültig.",
   "error.invalidOsmData": "OpenStreetMap hat ungültige Daten zurückgegeben.",
   "error.overpassReturned": "Overpass hat den Status {{status}} zurückgegeben.",
@@ -426,7 +446,10 @@ const TRANSLATED_MESSAGES: Partial<Record<string, TranslationKey>> = {
   [CLIPBOARD_UNAVAILABLE]: "error.clipboard",
   [MATCH_RADIUS_ERROR]: "error.matchRadius",
   [OFFICIAL_NO_POINTS]: "error.noOfficialPoints",
-  [OFFICIAL_GEOJSON_UNAVAILABLE]: "error.officialGeojson",
+  [OFFICIAL_UNREACHABLE]: "error.officialUnreachable",
+  [OFFICIAL_TIMEOUT]: "error.officialTimeout",
+  [OFFICIAL_TOO_LARGE]: "error.officialTooLarge",
+  [OFFICIAL_NOT_JSON]: "error.officialNotJson",
   [BROAD_QUERY_FAILED]: "warning.relaxedQuery",
   [BOUNDARY_UNAVAILABLE]: "warning.boundary",
   [OFFICIAL_TRUNCATED]: "warning.officialTruncated",
@@ -505,6 +528,11 @@ export function translateMessage(message: string): string {
   if (/^(Invalid|Unsupported) GeoJSON /.test(message)) {
     return t("error.invalidOfficialData");
   }
+  if (message.startsWith("Invalid WGS84 coordinate at GeoJSON ")) {
+    return t("error.officialNotWgs84");
+  }
+  const officialStatus = /^Official data request failed with (.+)\.$/.exec(message);
+  if (officialStatus) return t("error.officialRequest", { status: officialStatus[1] });
   if (/^Invalid (Overpass|WGS84 coordinate at Overpass)/.test(message)) {
     return t("error.invalidOsmData");
   }

@@ -1,7 +1,12 @@
+import { MAX_OFFICIAL_BYTES, OFFICIAL_TIMEOUT_MS } from "./constraints";
 import {
-  OFFICIAL_GEOJSON_UNAVAILABLE,
   OFFICIAL_NO_FEATURES,
   OFFICIAL_NOT_FEATURE_COLLECTION,
+  OFFICIAL_NOT_JSON,
+  OFFICIAL_TIMEOUT,
+  OFFICIAL_TOO_LARGE,
+  OFFICIAL_UNREACHABLE,
+  officialRequestFailed,
 } from "./errors";
 import type { Dataset, DatasetPoint } from "./types";
 import {
@@ -16,6 +21,9 @@ type Position = [lon: number, lat: number];
 
 export interface OfficialLoadOptions {
   signal?: AbortSignal;
+  /** Per-request limits; the defaults suit the app. */
+  timeoutMs?: number;
+  maxBytes?: number;
 }
 
 /**
@@ -60,7 +68,8 @@ export type PresetManifest = Record<string, string | null>;
  * Load official data for a dataset. For presets we first try the build-time
  * cached copy under ./presets-data/<id>.geojson (same-origin, no CORS); if that
  * is missing we fall back to the live URL. Custom datasets always go live and
- * therefore depend on the remote server sending CORS headers.
+ * therefore depend on the remote server sending CORS headers. A live failure is
+ * thrown with its actual cause, since that is what the source's author can fix.
  */
 export async function loadOfficial(
   dataset: Dataset,
@@ -68,9 +77,9 @@ export async function loadOfficial(
 ): Promise<OfficialData> {
   // Only a shipped pack has a build-time copy, and it is filed under its city.
   if (dataset.source === "preset" && dataset.cityId !== undefined) {
-    const cached = await tryLoadOfficial(
+    const cached = await tryLoadCached(
       presetCacheUrl(dataset.cityId, dataset.id),
-      options.signal,
+      options,
     );
     if (cached) {
       const manifest = await loadPresetManifest(dataset.cityId, options.signal);
@@ -78,10 +87,7 @@ export async function loadOfficial(
     }
   }
   const fetchedAt = new Date().toISOString();
-  const live = await tryLoadOfficial(dataset.geojsonUrl, options.signal);
-  if (!live) {
-    throw new Error(OFFICIAL_GEOJSON_UNAVAILABLE);
-  }
+  const live = await fetchOfficial(dataset.geojsonUrl, options);
   return { ...live, provenance: { kind: "live", fetchedAt } };
 }
 
@@ -174,21 +180,81 @@ export function presetManifestUrl(cityId: string): string {
   return new URL(path, import.meta.url).toString();
 }
 
-async function tryLoadOfficial(
+type FetchedOfficialData = Omit<OfficialData, "provenance">;
+
+/** The build-time copy, or null for any failure: the live source comes next. */
+async function tryLoadCached(
   url: string,
-  signal: AbortSignal | undefined,
-): Promise<Omit<OfficialData, "provenance"> | null> {
+  options: OfficialLoadOptions,
+): Promise<FetchedOfficialData | null> {
   try {
-    const res = await fetch(url, { signal });
-    if (!res.ok) return null;
-    const json: unknown = await res.json();
-    return {
-      points: parseOfficialGeoJson(json),
-      truncation: detectTruncation(json),
-    };
+    return await fetchOfficial(url, options);
   } catch (error) {
-    if (signal?.aborted) throw error;
+    if (options.signal?.aborted) throw error;
     return null;
+  }
+}
+
+async function fetchOfficial(
+  url: string,
+  options: OfficialLoadOptions,
+): Promise<FetchedOfficialData> {
+  const json = parseJson(await fetchText(url, options));
+  return { points: parseOfficialGeoJson(json), truncation: detectTruncation(json) };
+}
+
+async function fetchText(url: string, options: OfficialLoadOptions): Promise<string> {
+  const { signal, maxBytes = MAX_OFFICIAL_BYTES } = options;
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? OFFICIAL_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(url, {
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+    });
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => undefined);
+      throw new OfficialRequestError(officialRequestFailed(res.status));
+    }
+    return await readCapped(res, maxBytes);
+  } catch (error) {
+    if (signal?.aborted || error instanceof OfficialRequestError) throw error;
+    // Whatever else fetch or the body stream throws is a lost connection.
+    throw new Error(timeout.aborted ? OFFICIAL_TIMEOUT : OFFICIAL_UNREACHABLE, {
+      cause: error,
+    });
+  }
+}
+
+/** A response we got and refused, as opposed to a connection that failed. */
+class OfficialRequestError extends Error {}
+
+/**
+ * Read a body, giving up once it exceeds `maxBytes`. Counting while reading is
+ * what makes the limit hold: `content-length` is often absent.
+ */
+async function readCapped(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    received += value.byteLength;
+    if (received > maxBytes) {
+      void reader.cancel().catch(() => undefined);
+      throw new OfficialRequestError(OFFICIAL_TOO_LARGE);
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(OFFICIAL_NOT_JSON, { cause: error });
   }
 }
 

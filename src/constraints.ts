@@ -9,6 +9,14 @@ export const MAX_PACK_BYTES = 512 * 1024;
 export const MAX_PACK_DATASETS = 100;
 export const MAX_IMPORTED_PACKS = 20;
 
+/**
+ * Bounds for one official dataset, cached or live. Generous on purpose: portals
+ * are slow and a city's full export runs to a few megabytes. They stop a
+ * request that never ends or a response that would exhaust the tab.
+ */
+export const OFFICIAL_TIMEOUT_MS = 60_000;
+export const MAX_OFFICIAL_BYTES = 50 * 1024 * 1024;
+
 /** Bounds for the spatial match radius the comparison engine accepts. */
 export const MIN_MATCH_RADIUS_M = 1;
 export const DEFAULT_MATCH_RADIUS_M = 100;
