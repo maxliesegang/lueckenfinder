@@ -3,30 +3,44 @@ import {
   decodeStoragePayload,
   encodeSharePayload,
   encodeStoragePayload,
+  storedDatasetEntries,
 } from "./dataset-codec";
 import { parseDatasetDefinition } from "./dataset-definition";
 import { DATASET_INVALID } from "./errors";
 import { PRESET_DATASET_IDS, PRESET_DATASETS } from "./presets";
+import { replaceStoredPayload, type StoredList } from "./stored-list";
 import type { Dataset, DatasetDefinition } from "./types";
+import { isRecord } from "./validation";
 
 const STORAGE_KEY = "lueckenfinder:datasets";
 
 // ---- Custom datasets (the ONLY thing we persist) --------------------------
 
-function loadCustomDatasets(): Dataset[] {
+function readStoredDatasets(): StoredList<Dataset> {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    return decodeStoragePayload(raw)
-      .filter((definition) => !PRESET_DATASET_IDS.has(definition.id))
-      .map((definition) => ({ ...definition, source: "custom" }));
+    raw = localStorage.getItem(STORAGE_KEY);
   } catch {
-    return [];
+    // Treated like empty storage.
   }
+  if (!raw) return { items: [], unreadable: [] };
+
+  const { items, unreadable } = decodeStoragePayload(raw);
+  const isReserved = ({ id }: DatasetDefinition) => PRESET_DATASET_IDS.has(id);
+  return {
+    items: items
+      .filter((definition) => !isReserved(definition))
+      .map((definition) => ({ ...definition, source: "custom" })),
+    unreadable: [...unreadable, ...items.filter(isReserved)],
+  };
 }
 
-function saveCustomDatasets(datasets: Dataset[]): void {
-  localStorage.setItem(STORAGE_KEY, encodeStoragePayload(datasets));
+function saveCustomDatasets(datasets: Dataset[], unreadable: unknown[]): void {
+  replaceStoredPayload(
+    STORAGE_KEY,
+    encodeStoragePayload(datasets, unreadable),
+    storedDatasetEntries,
+  );
 }
 
 /**
@@ -46,17 +60,20 @@ function parseCustomDefinition(input: DatasetDefinition): DatasetDefinition {
 export function addCustomDataset(definitionInput: DatasetDefinition): Dataset {
   const definition = parseCustomDefinition(definitionInput);
   const customDataset: Dataset = { ...definition, source: "custom" };
-  const customDatasets = loadCustomDatasets().filter(
-    (dataset) => dataset.id !== customDataset.id,
+  const { items, unreadable } = readStoredDatasets();
+  // Saving under an ID supersedes an entry of that ID that could not be read.
+  saveCustomDatasets(
+    [...items.filter((dataset) => dataset.id !== customDataset.id), customDataset],
+    unreadable.filter((entry) => !(isRecord(entry) && entry.id === customDataset.id)),
   );
-  customDatasets.push(customDataset);
-  saveCustomDatasets(customDatasets);
   return customDataset;
 }
 
 export function removeCustomDataset(datasetId: string): void {
+  const { items, unreadable } = readStoredDatasets();
   saveCustomDatasets(
-    loadCustomDatasets().filter((dataset) => dataset.id !== datasetId),
+    items.filter((dataset) => dataset.id !== datasetId),
+    unreadable,
   );
 }
 
@@ -83,7 +100,7 @@ export function decodeShareLink(): Dataset | null {
 
 export function allDatasets(): Dataset[] {
   const sharedDataset = decodeShareLink();
-  const customDatasets = loadCustomDatasets();
+  const customDatasets = readStoredDatasets().items;
   const sharedDatasets =
     sharedDataset && !customDatasets.some((dataset) => dataset.id === sharedDataset.id)
       ? [sharedDataset]

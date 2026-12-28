@@ -6,6 +6,12 @@ import {
   PACK_LIMIT_REACHED,
 } from "./pack-errors";
 import { PRESET_CITIES, PRESET_CITY_IDS, PRESET_DATASET_IDS } from "./presets";
+import {
+  decodeEntries,
+  partitionEntries,
+  replaceStoredPayload,
+  type StoredList,
+} from "./stored-list";
 import type { CityDefinition, CityPack, Dataset } from "./types";
 import { isRecord, safeId } from "./validation";
 
@@ -15,7 +21,8 @@ const URL_PARAM = "pack";
 
 interface PackStoragePayload {
   version: typeof PAYLOAD_VERSION;
-  packs: CityPack[];
+  /** Imported packs, then entries this version could not read. */
+  packs: unknown[];
 }
 
 // ---- Imported packs (persisted) -------------------------------------------
@@ -23,33 +30,43 @@ interface PackStoragePayload {
 /**
  * Packs the user imported, in import order. Anything that no longer validates
  * — a format change, a hand-edited value, a pack whose city has since shipped
- * — is dropped rather than surfaced half-broken.
+ * — is left out rather than surfaced half-broken, but stays in storage.
  */
 export function loadImportedPacks(): CityPack[] {
+  return readStoredPacks().items;
+}
+
+function readStoredPacks(): StoredList<CityPack> {
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(STORAGE_KEY);
   } catch {
-    return [];
+    // Treated like empty storage.
   }
-  if (!raw) return [];
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return [];
-  }
-  if (!isRecord(parsed) || parsed.version !== PAYLOAD_VERSION) return [];
-  if (!Array.isArray(parsed.packs)) return [];
-
-  const byCityId = new Map<string, CityPack>();
-  for (const entry of parsed.packs) {
+  const entries = raw ? (decodeEntries(raw, storedPackEntries) ?? []) : [];
+  const { items, unreadable } = partitionEntries(entries, (entry) => {
     const pack = parseCityPack(entry);
-    if (!pack || packImportConflict(pack) !== null) continue;
-    byCityId.set(pack.city.id, pack);
-  }
-  return [...byCityId.values()].slice(0, MAX_IMPORTED_PACKS);
+    return pack && packImportConflict(pack) === null ? pack : null;
+  });
+
+  const packs = [...new Map(items.map((pack) => [pack.city.id, pack])).values()];
+  return {
+    items: packs.slice(0, MAX_IMPORTED_PACKS),
+    unreadable: [...unreadable, ...packs.slice(MAX_IMPORTED_PACKS)],
+  };
+}
+
+function storedPackEntries(payload: unknown): unknown[] | null {
+  return isRecord(payload) &&
+    payload.version === PAYLOAD_VERSION &&
+    Array.isArray(payload.packs)
+    ? payload.packs
+    : null;
+}
+
+/** The city an unreadable entry was for, as far as that can still be told. */
+function entryCityId(entry: unknown): unknown {
+  return isRecord(entry) && isRecord(entry.city) ? entry.city.id : undefined;
 }
 
 /**
@@ -60,19 +77,23 @@ export function saveImportedPack(pack: CityPack): CityPack[] {
   const conflict = packImportConflict(pack);
   if (conflict !== null) throw new Error(conflict);
 
-  const existing = loadImportedPacks().filter(
-    (entry) => entry.city.id !== pack.city.id,
-  );
+  const stored = readStoredPacks();
+  const existing = stored.items.filter((entry) => entry.city.id !== pack.city.id);
   if (existing.length >= MAX_IMPORTED_PACKS) throw new Error(PACK_LIMIT_REACHED);
 
   const packs = [...existing, pack];
-  writeImportedPacks(packs);
+  // A fresh import of a city supersedes the copy that could not be read.
+  writeImportedPacks(
+    packs,
+    stored.unreadable.filter((entry) => entryCityId(entry) !== pack.city.id),
+  );
   return packs;
 }
 
 export function removeImportedPack(cityId: string): CityPack[] {
-  const packs = loadImportedPacks().filter((pack) => pack.city.id !== cityId);
-  writeImportedPacks(packs);
+  const stored = readStoredPacks();
+  const packs = stored.items.filter((pack) => pack.city.id !== cityId);
+  writeImportedPacks(packs, stored.unreadable);
   return packs;
 }
 
@@ -88,10 +109,16 @@ export function packImportConflict(pack: CityPack): string | null {
   return null;
 }
 
-function writeImportedPacks(packs: readonly CityPack[]): void {
-  const payload: PackStoragePayload = { version: PAYLOAD_VERSION, packs: [...packs] };
+function writeImportedPacks(
+  packs: readonly CityPack[],
+  unreadable: readonly unknown[],
+): void {
+  const payload: PackStoragePayload = {
+    version: PAYLOAD_VERSION,
+    packs: [...packs, ...unreadable],
+  };
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    replaceStoredPayload(STORAGE_KEY, JSON.stringify(payload), storedPackEntries);
   } catch {
     // Import persistence is optional; the session copy still works.
   }

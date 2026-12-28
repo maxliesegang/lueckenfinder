@@ -7,6 +7,7 @@ import {
   allDatasets,
   decodeShareLink,
   encodeShareLink,
+  removeCustomDataset,
 } from "../src/datasets";
 import { loadOfficial, parseOfficialGeoJson, presetCacheUrl } from "../src/official";
 import {
@@ -198,7 +199,7 @@ test("property tag rules are validated and preserved", () => {
   );
 });
 
-test("stored datasets use a versioned payload and invalid entries are skipped", () => {
+test("stored datasets use a versioned payload and keep invalid entries out of sight", () => {
   storage.set(
     "lueckenfinder:datasets",
     JSON.stringify([
@@ -221,9 +222,23 @@ test("stored datasets use a versioned payload and invalid entries are skipped", 
   assert.equal(saved.version, 1);
   assert.deepEqual(
     saved.datasets.map((dataset: DatasetDefinition) => dataset.id),
-    ["custom-test", "second", "third"],
+    // The entry that does not validate is not shown, but not erased either.
+    ["custom-test", "second", "third", "broken"],
   );
   assert.ok(saved.datasets.every((dataset: object) => !("source" in dataset)));
+});
+
+test("saving under the ID of an unreadable stored dataset replaces it", () => {
+  const key = "lueckenfinder:datasets";
+  const broken = { ...definition, geojsonUrl: "javascript:alert(1)" };
+  const other = { ...broken, id: "other" };
+  storage.set(key, JSON.stringify({ version: 1, datasets: [broken, other] }));
+
+  addCustomDataset(definition);
+  assert.deepEqual(JSON.parse(storage.get(key) ?? "").datasets, [definition, other]);
+
+  removeCustomDataset(definition.id);
+  assert.deepEqual(JSON.parse(storage.get(key) ?? "").datasets, [other]);
 });
 
 test("share links are versioned, validated, and legacy compatible", () => {

@@ -113,6 +113,35 @@ test("unreadable or invalid stored packs are ignored, not surfaced broken", () =
   );
 });
 
+test("saving and removing keep entries this version cannot read", () => {
+  const broken = { city: { id: "broken" }, future: true };
+  const nowShipped = pack(PRESET_CITIES[0].id, ["xx-benches"]);
+  storage.set(
+    storageKey,
+    JSON.stringify({ version: 1, packs: [broken, nowShipped, pack("bonn", ["b"])] }),
+  );
+  const storedPacks = () => JSON.parse(storage.get(storageKey) ?? "").packs;
+
+  assert.equal(saveImportedPack(pack("essen", ["e"])).length, 2);
+  assert.deepEqual(storedPacks(), [
+    pack("bonn", ["b"]),
+    pack("essen", ["e"]),
+    broken,
+    nowShipped,
+  ]);
+
+  removeImportedPack("bonn");
+  assert.deepEqual(storedPacks(), [pack("essen", ["e"]), broken, nowShipped]);
+
+  // Importing the city afresh is how a broken entry is repaired.
+  saveImportedPack(pack("broken", ["x"]));
+  assert.deepEqual(storedPacks(), [
+    pack("essen", ["e"]),
+    pack("broken", ["x"]),
+    nowShipped,
+  ]);
+});
+
 test("a pack document is validated before it is trusted", () => {
   const document = JSON.stringify(pack("bonn", ["bn-benches"]));
   assert.deepEqual(parseCityPackJson(document), pack("bonn", ["bn-benches"]));

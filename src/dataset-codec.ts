@@ -1,4 +1,5 @@
 import { parseDatasetDefinition } from "./dataset-definition";
+import { decodeEntries, partitionEntries, type StoredList } from "./stored-list";
 import type { Dataset, DatasetDefinition } from "./types";
 import { isRecord } from "./validation";
 
@@ -6,7 +7,8 @@ const PAYLOAD_VERSION = 1;
 
 interface StoragePayload {
   version: typeof PAYLOAD_VERSION;
-  datasets: DatasetDefinition[];
+  /** Custom datasets, then entries this version could not read. */
+  datasets: unknown[];
 }
 
 interface SharePayload {
@@ -14,30 +16,29 @@ interface SharePayload {
   dataset: DatasetDefinition;
 }
 
-export function encodeStoragePayload(datasets: readonly Dataset[]): string {
+export function encodeStoragePayload(
+  datasets: readonly Dataset[],
+  unreadable: readonly unknown[] = [],
+): string {
   const payload: StoragePayload = {
     version: PAYLOAD_VERSION,
-    datasets: datasets.map(
-      ({ source: _source, cityId: _cityId, ...definition }) => definition,
-    ),
+    datasets: [
+      ...datasets.map(
+        ({ source: _source, cityId: _cityId, ...definition }) => definition,
+      ),
+      ...unreadable,
+    ],
   };
   return JSON.stringify(payload);
 }
 
-export function decodeStoragePayload(raw: string): DatasetDefinition[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return [];
-  }
-
-  const byId = new Map<string, DatasetDefinition>();
-  for (const value of storedEntries(parsed)) {
-    const definition = parseDatasetDefinition(value);
-    if (definition) byId.set(definition.id, definition);
-  }
-  return [...byId.values()];
+export function decodeStoragePayload(raw: string): StoredList<DatasetDefinition> {
+  const { items, unreadable } = partitionEntries(
+    decodeEntries(raw, storedDatasetEntries) ?? [],
+    parseDatasetDefinition,
+  );
+  const byId = new Map(items.map((definition) => [definition.id, definition]));
+  return { items: [...byId.values()], unreadable };
 }
 
 export function encodeSharePayload(dataset: DatasetDefinition): string {
@@ -71,7 +72,8 @@ export function decodeBase64Url(value: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-function storedEntries(value: unknown): unknown[] {
+/** Entries of a stored payload; the first releases stored a bare array. */
+export function storedDatasetEntries(value: unknown): unknown[] | null {
   if (Array.isArray(value)) return value;
   if (
     isRecord(value) &&
@@ -80,7 +82,7 @@ function storedEntries(value: unknown): unknown[] {
   ) {
     return value.datasets;
   }
-  return [];
+  return null;
 }
 
 function sharedEntry(value: unknown): unknown {

@@ -22,12 +22,13 @@ const definition: DatasetDefinition = {
 };
 
 test("storage payloads support legacy arrays, validation, and last-value deduplication", () => {
-  const decoded = decodeStoragePayload(
+  const invalid = { ...definition, id: "invalid", geojsonUrl: "javascript:alert(1)" };
+  const { items: decoded, unreadable } = decodeStoragePayload(
     JSON.stringify([
       definition,
       { ...definition, id: "second" },
       { ...definition, label: "Updated dataset" },
-      { ...definition, id: "invalid", geojsonUrl: "javascript:alert(1)" },
+      invalid,
     ]),
   );
 
@@ -38,10 +39,12 @@ test("storage payloads support legacy arrays, validation, and last-value dedupli
       { id: "second", label: "Test dataset" },
     ],
   );
-  assert.deepEqual(decodeStoragePayload("{broken"), []);
+  assert.deepEqual(unreadable, [invalid]);
+  const nothing = { items: [], unreadable: [] };
+  assert.deepEqual(decodeStoragePayload("{broken"), nothing);
   assert.deepEqual(
     decodeStoragePayload(JSON.stringify({ version: 2, datasets: [definition] })),
-    [],
+    nothing,
   );
 });
 

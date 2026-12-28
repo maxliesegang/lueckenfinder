@@ -275,7 +275,8 @@ src/
   city-selection.ts      selected city, ?city= URL, per-city dataset view
   pack-fetch.ts          fetching and size-capping remote city packs
   packs.ts               imported pack storage and the merged catalog
-  dataset-codec.ts       share-link encode/decode
+  dataset-codec.ts       storage and share-link encode/decode
+  stored-list.ts         rewriting stored lists without losing unreadable entries
   capture-pattern.ts     linear-time matching for untrusted `extract` patterns
   constraints.ts         dataset and city-pack payload limits
   custom-dataset.ts      custom dataset definition helpers
