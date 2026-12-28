@@ -11,6 +11,7 @@
 
 - `src/` contains application code. The entry point is `main.tsx`, which mounts the React app (`app.tsx`). Keep domain logic in focused modules rather than in UI wiring.
 - `tests/*.test.ts` contains regression tests using Node's test runner through `tsx`. Prefer a test near the module or behavior being changed.
+- `site.config.json` names the app, the folder of shipped city packs, and the city it opens on. `scripts/read-site.ts` reads it; `src/site.ts` exposes the result under Node, and `scripts/site-plugin.ts` replaces that module with the same value in the Vite build. Keep the app's name and shipped cities out of the code.
 - `presets/<city>.json` holds curated, read-only **city packs** (a city descriptor plus its dataset definitions); `src/presets.ts` imports and validates them. See `presets/README.md` for the format.
 - `src/city-pack.ts` owns validation for city definitions and packs, reusing `src/dataset-definition.ts` per dataset. `src/pack-fetch.ts` fetches and size-caps remote packs; `src/packs.ts` stores imported packs, merges the catalog, and defines the `PackLibrary` surface the UI consumes as a single prop.
 - `src/pack-errors.ts` holds every user-facing pack failure message; `src/errors.ts` does the same for all other translated failure messages. Throw those constants rather than literals — `src/i18n.ts` keys its translation table off them, so a literal would surface untranslated.

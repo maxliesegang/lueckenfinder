@@ -107,8 +107,20 @@ order of effort:
    with the app. This is what a source needs when its server refuses direct
    browser requests: shipped packs get their data cached at build time and
    loaded same-origin.
-3. **Fork and self-host** only if you want your own branding or domain — the
-   engine itself is city-agnostic and needs no code changes.
+3. **Fork and self-host** only if you want your own name, domain or selection of
+   cities. That takes no code changes, only [`site.config.json`](site.config.json):
+
+   ```json
+   {
+     "name": "Lückenfinder",
+     "cityPacks": "presets",
+     "defaultCity": "karlsruhe"
+   }
+   ```
+
+   Every pack in the `cityPacks` folder ships. Put yours in a folder of your own,
+   such as `cities`, so that merging updates from this repo does not add its
+   cities to your site. The shared topics stay in `presets/topics.json`.
 
 See [`presets/README.md`](presets/README.md) for the pack format and the
 licence checks expected of any source.
@@ -312,11 +324,15 @@ src/
   check-summaries.ts     remembered counts per dataset
   map.ts, map-layers.ts  MapLibre state and layer rendering
   i18n.ts                English/German strings
+  site.ts                the site's name and packs, from site.config.json
   presets.ts             shipped city packs, validated at load
+site.config.json         app name, folder of shipped packs, default city
 presets/
   <city>.json            one shipped city pack per file
 scripts/
   fetch-presets.ts       validated build-time preset cache
+  read-site.ts           reads site.config.json and its city packs
+  site-plugin.ts         bakes the site into the Vite build
   topic-audit.ts         pure rules for the topic audit
   audit-topics.ts        topic audit CLI; --probe replays shipped datasets
                          against Overpass

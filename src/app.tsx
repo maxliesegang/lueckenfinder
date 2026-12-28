@@ -21,6 +21,7 @@ import { useStatus } from "./hooks/use-status";
 import { useTheme } from "./hooks/use-theme";
 import { buildCatalog, type PackLibrary } from "./packs";
 import { parseRoute, type Route } from "./route";
+import { SITE } from "./site";
 import type { CityPack, Dataset, DatasetDefinition } from "./types";
 
 /** A share link made before datasets had their own page opens the dataset too. */
@@ -82,7 +83,7 @@ export function App() {
       : dataset?.label;
   useEffect(() => {
     document.documentElement.lang = language;
-    document.title = pageTitle ? `${pageTitle} – Lückenfinder` : t("app.title");
+    document.title = pageTitle ? `${pageTitle} – ${SITE.name}` : t("app.title");
   }, [language, pageTitle, t]);
 
   // A new page starts at its top, for scrolling and for screen readers alike.

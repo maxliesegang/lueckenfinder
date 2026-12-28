@@ -259,7 +259,7 @@ test("share links are versioned, validated, and legacy compatible", () => {
 });
 
 test("preset IDs cannot be supplied by custom storage, writes, or shares", () => {
-  const collision = { ...definition, id: "ka-glass-containers" };
+  const collision = { ...definition, id: PRESET_DATASETS[0].id };
   storage.set("lueckenfinder:datasets", JSON.stringify([collision]));
   assert.equal(
     allDatasets().filter((dataset) => dataset.id === collision.id).length,

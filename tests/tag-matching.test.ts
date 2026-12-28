@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PRESET_DATASETS } from "../src/presets";
+import karlsruhe from "../presets/karlsruhe.json";
+import { datasetsFromPack, parseCityPack } from "../src/city-pack";
 import { expectedTags, findTagGaps } from "../src/tag-matching";
 import type { Dataset, DatasetPoint } from "../src/types";
+
+// Read directly: a site that ships other cities still has to pass these.
+const karlsruhePack = parseCityPack(karlsruhe);
+assert.ok(karlsruhePack);
+const KARLSRUHE_DATASETS = datasetsFromPack(karlsruhePack);
 
 function point(props: Record<string, unknown> = {}): DatasetPoint {
   return { lon: 0, lat: 0, props };
@@ -56,14 +62,14 @@ const fixedPresetTags: Record<string, Record<string, string>> = {
 
 for (const [presetId, tags] of Object.entries(fixedPresetTags)) {
   test(`${presetId} resolves its fixed tags`, () => {
-    const preset = PRESET_DATASETS.find(({ id }) => id === presetId);
+    const preset = KARLSRUHE_DATASETS.find(({ id }) => id === presetId);
     assert.ok(preset);
     assert.deepEqual(expectedTags(point(), preset), tags);
   });
 }
 
 test("bicycle parking resolves conditional property tags", () => {
-  const preset = PRESET_DATASETS.find(({ id }) => id === "ka-bicycle-parking");
+  const preset = KARLSRUHE_DATASETS.find(({ id }) => id === "ka-bicycle-parking");
   assert.ok(preset);
 
   assert.deepEqual(
@@ -103,7 +109,7 @@ test("bicycle parking resolves conditional property tags", () => {
 });
 
 test("car parks resolve the attributes the export carries", () => {
-  const preset = PRESET_DATASETS.find(({ id }) => id === "ka-car-parks");
+  const preset = KARLSRUHE_DATASETS.find(({ id }) => id === "ka-car-parks");
   assert.ok(preset);
 
   assert.deepEqual(
@@ -155,7 +161,7 @@ test("accessible variants of a POI group resolve to wheelchair=yes", () => {
   ];
 
   for (const [presetId, plain, accessible] of groups) {
-    const preset = PRESET_DATASETS.find(({ id }) => id === presetId);
+    const preset = KARLSRUHE_DATASETS.find(({ id }) => id === presetId);
     assert.ok(preset);
 
     assert.equal(

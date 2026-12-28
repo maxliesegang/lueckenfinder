@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useI18n } from "../hooks/use-i18n";
 import type { Navigation } from "../hooks/use-route";
 import type { Route } from "../route";
+import { SITE } from "../site";
 import { PageLink } from "./page-link";
 
 interface AppHeaderProps extends Navigation {
@@ -27,7 +28,7 @@ export function AppHeader({ route, navigate, children }: AppHeaderProps) {
   return (
     <header className="app-header">
       <PageLink to={{ page: "overview" }} navigate={navigate} className="app-brand">
-        Lückenfinder
+        {SITE.name}
       </PageLink>
       <nav className="app-nav" aria-label={t("nav.label")}>
         {link("overview", t("nav.overview"))}

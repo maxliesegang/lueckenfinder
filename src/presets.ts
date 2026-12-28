@@ -1,17 +1,12 @@
-import karlsruhe from "../presets/karlsruhe.json";
 import { datasetsFromPack, parseCityPack } from "./city-pack";
+import { SITE } from "./site";
 import type { CityDefinition, CityPack, Dataset } from "./types";
 
 /**
- * Shipped, read-only city packs. To change one or add a city, open a pull
- * request against presets/<city>.json and add it to RAW_PACKS below — that is
+ * Shipped, read-only city packs: every file in the folder `site.config.json`
+ * names. To change one or add a city, open a pull request against it — that is
  * the deliberate "uneditable in the app, editable via review" contribution
  * path. See presets/README.md for the pack format.
- *
- * The list is written out rather than globbed because `import.meta.glob` is a
- * Vite transform and this module is also loaded by tsx, in the tests and in
- * scripts/fetch-presets.ts. tests/presets.test.ts fails if a pack file is not
- * registered here, so the one manual step cannot be silently skipped.
  *
  * Shipping a pack here (rather than loading it from a URL at runtime) also
  * gets it build-time caching: scripts/fetch-presets.ts writes each geojsonUrl
@@ -24,13 +19,12 @@ import type { CityDefinition, CityPack, Dataset } from "./types";
  * source data for edits. Frame suggestions as "go verify on the ground", not
  * "copy this".
  */
-const RAW_PACKS: readonly unknown[] = [karlsruhe];
-
 export const PRESET_PACKS: readonly CityPack[] = Object.freeze(
-  RAW_PACKS.map((raw, index) => {
+  SITE.packs.map((raw) => {
     const pack = parseCityPack(raw);
     if (!pack) {
-      throw new TypeError(`Shipped city pack at index ${index} is invalid`);
+      const { id } = (raw as { city: { id: string } }).city;
+      throw new TypeError(`Shipped city pack "${id}" is invalid`);
     }
     return pack;
   }),

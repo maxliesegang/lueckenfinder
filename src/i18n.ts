@@ -26,6 +26,7 @@ import {
   PACK_TOO_LARGE,
   PACK_URL_INVALID,
 } from "./pack-errors";
+import { SITE } from "./site";
 
 export const SUPPORTED_LANGUAGES = ["en", "de"] as const;
 
@@ -35,7 +36,7 @@ export type Variables = Record<string, string | number>;
 const STORAGE_KEY = "lueckenfinder:language";
 
 const en = {
-  "app.title": "Lückenfinder – open city data and OpenStreetMap compared",
+  "app.title": "{{siteName}} – open city data and OpenStreetMap compared",
   "app.skipToContent": "Skip to content",
   "language.label": "Language",
   "theme.label": "Theme",
@@ -295,7 +296,7 @@ const en = {
   "sources.saved": "Saved datasets",
   "sources.confirmRemove": 'Remove "{{label}}"?',
   "help.lead":
-    "Lückenfinder compares lists published by cities with OpenStreetMap. It only points out differences. Editing OSM is up to you.",
+    "{{siteName}} compares lists published by cities with OpenStreetMap. It only points out differences. Editing OSM is up to you.",
   "help.steps": "How to close a gap",
   "help.step1":
     "Open a dataset and pick a result from the list or the map. “Near me” sorts by distance from where you are.",
@@ -331,7 +332,7 @@ const en = {
 export type TranslationKey = keyof typeof en;
 
 const de: Record<TranslationKey, string> = {
-  "app.title": "Lückenfinder – amtliche Daten und OpenStreetMap im Vergleich",
+  "app.title": "{{siteName}} – amtliche Daten und OpenStreetMap im Vergleich",
   "app.skipToContent": "Zum Inhalt springen",
   "language.label": "Sprache",
   "theme.label": "Darstellung",
@@ -599,7 +600,7 @@ const de: Record<TranslationKey, string> = {
   "sources.saved": "Gespeicherte Datensätze",
   "sources.confirmRemove": "„{{label}}“ entfernen?",
   "help.lead":
-    "Lückenfinder vergleicht veröffentlichte Listen von Städten mit OpenStreetMap. Die App zeigt nur Unterschiede. Eintragen musst du selbst.",
+    "{{siteName}} vergleicht veröffentlichte Listen von Städten mit OpenStreetMap. Die App zeigt nur Unterschiede. Eintragen musst du selbst.",
   "help.steps": "So schließt du eine Lücke",
   "help.step1":
     "Öffne einen Datensatz und wähle ein Ergebnis in der Liste oder auf der Karte. „In meiner Nähe“ sortiert nach Entfernung von deinem Standort.",
@@ -672,6 +673,7 @@ void i18next.use(initReactI18next).init({
   supportedLngs: SUPPORTED_LANGUAGES,
   interpolation: {
     escapeValue: false,
+    defaultVariables: { siteName: SITE.name },
   },
   initAsync: false,
 });

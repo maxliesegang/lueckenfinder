@@ -8,10 +8,9 @@ packs shipped with the app, and the same file format can be hosted elsewhere.
 
 1. Create `presets/<city-id>.json` using the format below. The file name must
    match the `city.id` inside it.
-2. Register it in [`src/presets.ts`](../src/presets.ts) — one `import` plus one
-   entry in `RAW_PACKS`. A test fails if you forget.
-3. Run `npm run fetch:presets` to cache the official data, then `npm run check`.
+2. Run `npm run fetch:presets` to cache the official data, then `npm run check`.
 
+Every pack in this directory ships with the app; there is nothing to register.
 The shipped packs are validated on every test run, so a malformed pack fails CI
 rather than the browser.
 
