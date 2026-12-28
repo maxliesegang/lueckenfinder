@@ -198,7 +198,10 @@ tagMapping: {
 }
 ```
 
-`extract` uses its first regular-expression capture group. Missing, empty,
+`extract` uses its first regular-expression capture group. Patterns run on a
+linear-time engine ([RE2](https://github.com/google/re2/wiki/Syntax)), because a
+pack is untrusted and an ordinary regular expression can be written to freeze
+the browser; lookarounds and backreferences are therefore rejected. Missing, empty,
 non-scalar, non-matching, and unlisted `values` are ignored. `constant` and
 `values` are mutually exclusive. Precedence runs selector tags → `fixed` →
 `fromProps`, so a resolved property tag overrides a fixed tag with the same key
@@ -273,6 +276,7 @@ src/
   pack-fetch.ts          fetching and size-capping remote city packs
   packs.ts               imported pack storage and the merged catalog
   dataset-codec.ts       share-link encode/decode
+  capture-pattern.ts     linear-time matching for untrusted `extract` patterns
   constraints.ts         dataset and city-pack payload limits
   custom-dataset.ts      custom dataset definition helpers
   datasets.ts            custom storage + share links + merged registry

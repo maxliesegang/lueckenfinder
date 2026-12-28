@@ -5,7 +5,10 @@ import type { OsmSelector } from "./osm-selector";
 export interface PropertyTagRule {
   /** GeoJSON property containing the source value. */
   property: string;
-  /** Optional regular expression; its first capture group becomes the value. */
+  /**
+   * Optional regular expression; its first capture group becomes the value.
+   * Lookarounds and backreferences are not supported; see capture-pattern.ts.
+   */
   extract?: string;
   /** Optional fixed output used when the source value is present and non-empty. */
   constant?: string;

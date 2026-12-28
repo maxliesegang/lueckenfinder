@@ -1,3 +1,4 @@
+import { captureFirstGroup } from "./capture-pattern";
 import { matchesExpectedValue, selectorFixedTags } from "./osm-selector";
 import type {
   Dataset,
@@ -125,6 +126,6 @@ function readProperty(
 function extractValue(value: string, pattern: string | undefined): string | null {
   if (pattern === undefined) return value;
 
-  const extracted = new RegExp(pattern).exec(value)?.[1]?.trim();
+  const extracted = captureFirstGroup(pattern, value)?.trim();
   return extracted ? extracted : null;
 }

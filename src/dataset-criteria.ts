@@ -1,3 +1,4 @@
+import { isValidCapturePattern } from "./capture-pattern";
 /**
  * The OSM side of a dataset: what an official record is expected to look like
  * in OpenStreetMap, independent of which city published the record.
@@ -233,36 +234,6 @@ function stringRecord(value: unknown): Record<string, string> | null {
     }
   }
   return Object.fromEntries(entries) as Record<string, string>;
-}
-
-function isValidCapturePattern(pattern: string): boolean {
-  try {
-    new RegExp(pattern);
-    return hasCaptureGroup(pattern);
-  } catch {
-    return false;
-  }
-}
-
-function hasCaptureGroup(pattern: string): boolean {
-  let escaped = false;
-  let inCharacterClass = false;
-
-  for (let index = 0; index < pattern.length; index++) {
-    const character = pattern[index];
-    if (escaped) {
-      escaped = false;
-    } else if (character === "\\") {
-      escaped = true;
-    } else if (character === "[") {
-      inCharacterClass = true;
-    } else if (character === "]") {
-      inCharacterClass = false;
-    } else if (character === "(" && !inCharacterClass && pattern[index + 1] !== "?") {
-      return true;
-    }
-  }
-  return false;
 }
 
 function bboxQuery(value: unknown): string | null {
